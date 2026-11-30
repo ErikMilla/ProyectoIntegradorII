@@ -8,8 +8,12 @@ import axios from 'axios';
  * archivo .env en la raiz del frontend:
  *
  *   VITE_API_URL=http://192.168.1.50:8081
+ *
+ * Si VITE_API_URL se deja vacio ("VITE_API_URL="), las llamadas quedan
+ * relativas (/api, /uploads) y el proxy de Vite las reenvia al backend. Se usa
+ * para compartir la app con un solo enlace (por ejemplo, un tunel de Cloudflare).
  */
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081';
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8081';
 
 /** Cliente HTTP compartido por todos los servicios. */
 const api = axios.create({
