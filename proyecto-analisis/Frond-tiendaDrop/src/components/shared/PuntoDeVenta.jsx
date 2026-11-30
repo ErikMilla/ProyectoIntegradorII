@@ -4,6 +4,9 @@ import UserService from '../../services/user.service';
 import VentaService from '../../services/venta.service';
 import { mensajeDeError, resolverUrlImagen } from '../../services/api';
 import StockService from '../../services/stock.service';
+import BuscadorCliente from './BuscadorCliente';
+import { useAvisos } from './avisos-context';
+import { calcularVuelto, montosSugeridos, pareceDni } from '../../utils/caja';
 
 const soles = (valor) => `S/${Number(valor || 0).toFixed(2)}`;
 const IGV = 0.18;
@@ -44,6 +47,8 @@ function PuntoDeVenta({ onVentaRegistrada }) {
   const [cupon, setCupon] = useState('');
   const [cuponAplicado, setCuponAplicado] = useState(false);
   const [escaneando, setEscaneando] = useState(false);
+  const [montoRecibido, setMontoRecibido] = useState('');
+  const { avisar } = useAvisos();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
 
@@ -126,7 +131,8 @@ function PuntoDeVenta({ onVentaRegistrada }) {
     }
     agregar(variante);
     setCodigoBarras('');
-    setMensaje(`${variante.producto?.nombre}, talla ${variante.talla}, agregado.`);
+    setMensaje('');
+    avisar(`${variante.producto?.nombre}, talla ${variante.talla}, agregado.`);
     return true;
   };
 
@@ -182,6 +188,8 @@ function PuntoDeVenta({ onVentaRegistrada }) {
   const descuento = cuponAplicado ? subtotal * 0.10 : 0;
   const igv = (subtotal - descuento) * IGV;
   const total = subtotal - descuento + igv;
+  const enEfectivo = metodoPago === 'EFECTIVO';
+  const vuelto = enEfectivo ? calcularVuelto(total, montoRecibido) : null;
 
   // ------------------------------------------------------- alta rápida de cliente
 
@@ -196,12 +204,22 @@ function PuntoDeVenta({ onVentaRegistrada }) {
       setClienteId(String(data.id));          // queda seleccionado al instante
       setNuevoCliente(clienteVacio);
       setCreandoCliente(false);
-      setMensaje(`Cliente ${data.nombre} creado y seleccionado.`);
+      avisar(`Cliente ${data.nombre} creado y elegido para esta venta.`);
     } catch (error) {
       setErrorCliente(mensajeDeError(error, 'No se pudo crear el cliente.'));
     } finally {
       setGuardandoCliente(false);
     }
+  };
+
+  /** Desde el buscador: abre el alta con lo escrito (DNI o nombre y apellido). */
+  const crearDesdeBusqueda = (texto) => {
+    const [nombre = '', ...resto] = texto.split(/\s+/).filter(Boolean);
+    setNuevoCliente(pareceDni(texto)
+      ? { ...clienteVacio, dni: texto.trim() }
+      : { ...clienteVacio, nombre, apellido: resto.join(' ') });
+    setErrorCliente('');
+    setCreandoCliente(true);
   };
 
   const campoCliente = (clave) => ({
@@ -216,8 +234,9 @@ function PuntoDeVenta({ onVentaRegistrada }) {
     if (carrito.length === 0 && !clienteId) return 'Agrega productos y selecciona un cliente para cobrar.';
     if (carrito.length === 0) return 'Agrega al menos un producto al carrito.';
     if (!clienteId) return 'Falta seleccionar el cliente de esta venta.';
+    if (vuelto?.falta > 0) return `El monto recibido no alcanza: faltan ${soles(vuelto.falta)}.`;
     return '';
-  }, [carrito.length, clienteId]);
+  }, [carrito.length, clienteId, vuelto?.falta]);
 
   const cobrar = async () => {
     if (faltante) return;
@@ -242,9 +261,11 @@ function PuntoDeVenta({ onVentaRegistrada }) {
       setBusqueda('');
       setCupon('');
       setCuponAplicado(false);
+      setMontoRecibido('');
       // No se nombra una sección: el POS lo usan ADMIN (que vuelve a Facturación) y
       // VENDEDOR (que vuelve a su Historial y no tiene Facturación). INC08.
-      setMensaje('Venta registrada.');
+      // Es un aviso del panel: sigue visible aunque onVentaRegistrada cambie de sección.
+      avisar(vuelto?.vuelto > 0 ? `Venta registrada. Vuelto: ${soles(vuelto.vuelto)}.` : 'Venta registrada.');
       await cargarDatos();
       if (onVentaRegistrada) onVentaRegistrada();
     } catch (error) {
@@ -267,17 +288,15 @@ function PuntoDeVenta({ onVentaRegistrada }) {
       <div className="pos-workspace">
         <section className="pos-selection data-card">
           <div className="pos-cliente">
-            <label className="full-field">
-              Cliente
-              <select value={clienteId} onChange={(evento) => setClienteId(evento.target.value)}>
-                <option value="">Seleccionar cliente</option>
-                {clientes.map((cliente) => (
-                  <option key={cliente.id} value={cliente.id}>
-                    {cliente.nombre} {cliente.apellido} · {cliente.dni || cliente.correo}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="pos-campo">
+              <span className="pos-campo-titulo" aria-hidden="true">Cliente</span>
+              <BuscadorCliente
+                clientes={clientes}
+                clienteId={clienteId}
+                onSeleccionar={setClienteId}
+                onCrear={crearDesdeBusqueda}
+              />
+            </div>
 
             <button
               type="button"
@@ -440,6 +459,34 @@ function PuntoDeVenta({ onVentaRegistrada }) {
               <option>YAPE/PLIN</option>
             </select>
           </label>
+
+          {enEfectivo && carrito.length > 0 && (
+            <div className="pos-efectivo">
+              <label>
+                Monto recibido
+                <input
+                  inputMode="decimal"
+                  value={montoRecibido}
+                  onChange={(evento) => setMontoRecibido(evento.target.value.replace(/[^\d.,]/g, ''))}
+                  placeholder="0.00"
+                  autoComplete="off"
+                />
+              </label>
+              <div className="pos-montos" role="group" aria-label="Montos rápidos">
+                {montosSugeridos(total).map((monto, i) => (
+                  <button key={monto} type="button" onClick={() => setMontoRecibido(monto.toFixed(2))}>
+                    {i === 0 ? 'Exacto' : soles(monto)}
+                  </button>
+                ))}
+              </div>
+              {vuelto && (
+                <p className={vuelto.falta > 0 ? 'pos-vuelto pos-vuelto-falta' : 'pos-vuelto'} aria-live="polite">
+                  <span>{vuelto.falta > 0 ? 'Falta' : 'Vuelto'}</span>
+                  <strong>{soles(vuelto.falta > 0 ? vuelto.falta : vuelto.vuelto)}</strong>
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Nunca dejamos un botón gris sin explicar qué falta. */}
           {faltante && <p className="pos-faltante" role="status">{faltante}</p>}

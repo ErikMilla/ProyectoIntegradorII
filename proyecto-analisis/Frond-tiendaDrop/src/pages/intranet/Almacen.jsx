@@ -3,6 +3,7 @@ import BarraLateral from '../../components/shared/BarraLateral';
 import AlertasStock from '../../components/shared/AlertasStock';
 import GestionInventario from '../../components/shared/GestionInventario';
 import Reportes from '../../components/shared/Reportes';
+import { AvisosProvider } from '../../components/shared/Avisos';
 import '../../css/Intranet.css';
 
 const MENU = [
@@ -32,17 +33,19 @@ function IntranetAlmacen() {
   };
 
   return (
-    <div className="backoffice-layout">
-      <BarraLateral
-        titulo="Almacén"
-        opciones={MENU}
-        seccionActiva={seccion}
-        setSeccionActiva={setSeccion}
-      />
-      <main className="backoffice-content">
-        {secciones[seccion] || secciones.alertas}
-      </main>
-    </div>
+    <AvisosProvider>
+      <div className="backoffice-layout">
+        <BarraLateral
+          titulo="Almacén"
+          opciones={MENU}
+          seccionActiva={seccion}
+          setSeccionActiva={setSeccion}
+        />
+        <main className="backoffice-content">
+          {secciones[seccion] || secciones.alertas}
+        </main>
+      </div>
+    </AvisosProvider>
   );
 }
 

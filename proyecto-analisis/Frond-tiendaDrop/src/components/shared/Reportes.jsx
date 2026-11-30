@@ -5,39 +5,52 @@ import VentaService from '../../services/venta.service';
 import { agruparPorProducto } from '../../utils/productGrouping';
 import { esStockBajo } from '../../utils/inventario';
 import { mensajeDeError } from '../../services/api';
+import {
+  COLUMNAS_VENTAS, aCsv, fechaISO, nombreArchivo, periodoDeRango, rangoDePeriodo,
+} from '../../utils/reportes';
+import { descargarTexto } from '../../utils/descarga';
+import FiltroFechas from './FiltroFechas';
 
 const soles = (valor) => `S/${Number(valor || 0).toFixed(2)}`;
 const fechaCorta = (valor) => (valor ? new Date(valor).toLocaleDateString('es-PE') : '—');
+const stockDe = (producto) => producto.variantes.reduce((suma, v) => suma + Number(v.stock || 0), 0);
+const margenDe = (producto) => {
+  const costo = Number(producto.precio_compra || 0);
+  const venta = Number(producto.prcio_venta || 0);
+  return venta > 0 ? ((venta - costo) / venta) * 100 : 0;
+};
 
 /**
  * Reportes para la toma de decisiones del administrador.
  *
- * Estos tres reportes ya estaban escritos pero no se mostraban en ninguna
- * pantalla: no estaban importados en ningun sitio. Aqui se unifican en un solo
- * modulo con pestanas y con los mismos estilos del resto del panel.
+ * Las ventas se piden al backend con el periodo elegido (por defecto, el mes
+ * en curso). La ganancia estimada y los productos más vendidos vienen de un
+ * resumen que el backend calcula sobre todo el historial: cuando hay un
+ * periodo activo se indica para no confundirlos con cifras del periodo.
  */
 function Reportes() {
   const [pestana, setPestana] = useState('ventas');
+  const [rango, setRango] = useState(() => rangoDePeriodo('mes'));
   const [ventas, setVentas] = useState([]);
   const [productos, setProductos] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [cargandoVentas, setCargandoVentas] = useState(true);
   const [mensaje, setMensaje] = useState('');
   const [resumen, setResumen] = useState(null);
   const [verClientes, setVerClientes] = useState(true);
 
+  // Catálogo, clientes y resumen: una sola vez.
   useEffect(() => {
     const cargar = async () => {
       // Cada consulta falla por separado: el almacenero no tiene permiso para
       // listar clientes y eso no debe dejar sin datos al resto del reporte.
-      const [resVentas, resProductos, resClientes, resResumen] = await Promise.allSettled([
-        VentaService.getAllVentas(),
+      const [resProductos, resClientes, resResumen] = await Promise.allSettled([
         InventoryService.getAllProductos(),
         UserService.getClientes(),
         VentaService.getResumenReportes(),
       ]);
 
-      if (resVentas.status === 'fulfilled') setVentas(resVentas.value.data || []);
       if (resProductos.status === 'fulfilled') setProductos(agruparPorProducto(resProductos.value.data));
       if (resResumen.status === 'fulfilled') setResumen(resResumen.value.data || {});
       if (resClientes.status === 'fulfilled') {
@@ -46,7 +59,7 @@ function Reportes() {
         setVerClientes(false);
       }
 
-      const obligatoria = [resVentas, resProductos, resResumen].find((r) => r.status === 'rejected');
+      const obligatoria = [resProductos, resResumen].find((r) => r.status === 'rejected');
       if (obligatoria) {
         setMensaje(mensajeDeError(obligatoria.reason, 'No se pudieron cargar los reportes.'));
       }
@@ -55,18 +68,31 @@ function Reportes() {
     cargar();
   }, []);
 
+  // Ventas: cada vez que cambia el periodo.
+  useEffect(() => {
+    let vigente = true;
+    setCargandoVentas(true);
+    VentaService.buscarTodas(rango)
+      .then((lista) => { if (vigente) setVentas(lista); })
+      .catch((error) => { if (vigente) setMensaje(mensajeDeError(error, 'No se pudieron cargar las ventas del periodo.')); })
+      .finally(() => { if (vigente) setCargandoVentas(false); });
+    return () => { vigente = false; };
+  }, [rango]);
+
+  const conPeriodo = periodoDeRango(rango) !== 'todo';
+
   const ingresos = useMemo(
     () => ventas.reduce((suma, venta) => suma + Number(venta.total || 0), 0),
     [ventas],
   );
 
   /** Valor del inventario a precio de costo: lo que la tienda tiene inmovilizado. */
-  const valorInventario = useMemo(() => productos.reduce((total, producto) => {
-    const stock = producto.variantes.reduce((suma, v) => suma + Number(v.stock || 0), 0);
-    return total + stock * Number(producto.precio_compra || 0);
-  }, 0), [productos]);
+  const valorInventario = useMemo(
+    () => productos.reduce((total, p) => total + stockDe(p) * Number(p.precio_compra || 0), 0),
+    [productos],
+  );
 
-  /** Cuantos pedidos y cuanto compro cada cliente. */
+  /** Cuántos pedidos y cuánto compró cada cliente en el periodo. */
   const comprasPorCliente = useMemo(() => ventas.reduce((acumulado, venta) => {
     const id = venta.usuario?.id;
     if (!id) return acumulado;
@@ -74,6 +100,33 @@ function Reportes() {
     acumulado[id] = { pedidos: actual.pedidos + 1, total: actual.total + Number(venta.total || 0) };
     return acumulado;
   }, {}), [ventas]);
+
+  const descargar = () => {
+    if (pestana === 'ventas') {
+      descargarTexto(nombreArchivo('ventas', rango), aCsv(COLUMNAS_VENTAS, ventas));
+    } else if (pestana === 'inventario') {
+      descargarTexto(`inventario_${fechaISO(new Date())}.csv`, aCsv([
+        { titulo: 'Producto', valor: (p) => p.nombre },
+        { titulo: 'Modelo', valor: (p) => p.modelo || '' },
+        { titulo: 'Costo', valor: (p) => Number(p.precio_compra || 0) },
+        { titulo: 'Precio de venta', valor: (p) => Number(p.prcio_venta || 0) },
+        { titulo: 'Margen %', valor: (p) => Math.round(margenDe(p)) },
+        { titulo: 'Stock', valor: stockDe },
+        { titulo: 'Valor a costo', valor: (p) => Math.round(stockDe(p) * Number(p.precio_compra || 0) * 100) / 100 },
+        { titulo: 'Estado', valor: (p) => (esStockBajo(stockDe(p)) ? 'Stock bajo' : 'Disponible') },
+      ], productos));
+    } else {
+      descargarTexto(nombreArchivo('clientes', rango), aCsv([
+        { titulo: 'Cliente', valor: (c) => `${c.nombre || ''} ${c.apellido || ''}`.trim() },
+        { titulo: 'DNI', valor: (c) => c.dni || '' },
+        { titulo: 'Correo', valor: (c) => c.correo || '' },
+        { titulo: 'Teléfono', valor: (c) => c.telefono || '' },
+        { titulo: 'Registro', valor: (c) => (c.fechacreacion ? fechaISO(new Date(c.fechacreacion)) : '') },
+        { titulo: 'Pedidos en el periodo', valor: (c) => comprasPorCliente[c.id]?.pedidos || 0 },
+        { titulo: 'Total en el periodo', valor: (c) => Math.round((comprasPorCliente[c.id]?.total || 0) * 100) / 100 },
+      ], clientes));
+    }
+  };
 
   if (cargando) {
     return (
@@ -84,12 +137,24 @@ function Reportes() {
     );
   }
 
+  const sinDatos = (pestana === 'ventas' && ventas.length === 0)
+    || (pestana === 'inventario' && productos.length === 0)
+    || (pestana === 'clientes' && clientes.length === 0);
+
   return (
     <section className="admin-module">
       <header className="module-header">
         <div>
           <h1>Reportes</h1>
         </div>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={descargar}
+          disabled={sinDatos || (pestana !== 'inventario' && cargandoVentas)}
+        >
+          Descargar Excel
+        </button>
       </header>
 
       <nav className="section-tabs" aria-label="Tipos de reporte">
@@ -100,17 +165,27 @@ function Reportes() {
         )}
       </nav>
 
+      {pestana !== 'inventario' && (
+        <div className="module-toolbar">
+          <FiltroFechas rango={rango} onChange={setRango} />
+        </div>
+      )}
+
       {mensaje && <div className="admin-notice" role="status">{mensaje}</div>}
 
       {pestana === 'ventas' && (
         <>
           <div className="dashboard-metrics">
-            <article><span>Ingresos totales</span><strong>{soles(ingresos)}</strong><small>{ventas.length} ventas</small></article>
-            <article><span>Ganancia estimada</span><strong>{soles(resumen?.gananciaEstimada)}</strong><small>Después de costo y descuentos</small></article>
+            <article><span>Ingresos</span><strong>{soles(ingresos)}</strong><small>{ventas.length} ventas en el periodo</small></article>
+            <article>
+              <span>Ganancia estimada</span>
+              <strong>{soles(resumen?.gananciaEstimada)}</strong>
+              <small>{conPeriodo ? 'Todo el historial' : 'Después de costo y descuentos'}</small>
+            </article>
             <article>
               <span>Ticket promedio</span>
               <strong>{soles(ventas.length ? ingresos / ventas.length : 0)}</strong>
-              <small>Por venta registrada</small>
+              <small>Por venta en el periodo</small>
             </article>
             <article>
               <span>Ventas online</span>
@@ -120,7 +195,10 @@ function Reportes() {
           </div>
 
           <div className="data-card">
-            <header className="card-heading"><h2>Productos más vendidos</h2></header>
+            <header className="card-heading">
+              <h2>Productos más vendidos</h2>
+              {conPeriodo && <span>Todo el historial</span>}
+            </header>
             {(resumen?.productosMasVendidos || []).length === 0 ? (
               <div className="empty-state">Aún no hay productos vendidos.</div>
             ) : (
@@ -137,8 +215,18 @@ function Reportes() {
           </div>
 
           <div className="data-card">
-            {ventas.length === 0 ? (
-              <div className="empty-state"><strong>Aún no hay ventas</strong><span>Registra la primera en Punto de venta o en la tienda.</span></div>
+            {cargandoVentas ? (
+              <div className="empty-state">Cargando ventas…</div>
+            ) : ventas.length === 0 ? (
+              conPeriodo ? (
+                <div className="empty-state">
+                  <strong>Sin ventas en este periodo</strong>
+                  <span>Elige otro rango de fechas o revisa todo el historial.</span>
+                  <button className="secondary-button" onClick={() => setRango(rangoDePeriodo('todo'))}>Ver todo</button>
+                </div>
+              ) : (
+                <div className="empty-state"><strong>Aún no hay ventas</strong><span>Registra la primera en Punto de venta o en la tienda.</span></div>
+              )
             ) : (
               <div className="table-scroll">
                 <table className="admin-table">
@@ -180,9 +268,7 @@ function Reportes() {
             <article><span>Modelos</span><strong>{productos.length}</strong><small>Productos distintos</small></article>
             <article>
               <span>Unidades en stock</span>
-              <strong>
-                {productos.reduce((s, p) => s + p.variantes.reduce((a, v) => a + Number(v.stock || 0), 0), 0)}
-              </strong>
+              <strong>{productos.reduce((s, p) => s + stockDe(p), 0)}</strong>
               <small>Sumando todas las tallas</small>
             </article>
           </div>
@@ -201,17 +287,14 @@ function Reportes() {
                   </thead>
                   <tbody>
                     {productos.map((producto) => {
-                      const stock = producto.variantes.reduce((suma, v) => suma + Number(v.stock || 0), 0);
-                      const costo = Number(producto.precio_compra || 0);
-                      const venta = Number(producto.prcio_venta || 0);
-                      const margen = venta > 0 ? ((venta - costo) / venta) * 100 : 0;
+                      const stock = stockDe(producto);
                       return (
                         <tr key={producto.id}>
                           <td><strong>{producto.nombre}</strong></td>
                           <td>{producto.modelo || '—'}</td>
-                          <td>{soles(costo)}</td>
-                          <td>{soles(venta)}</td>
-                          <td>{margen.toFixed(0)}%</td>
+                          <td>{soles(producto.precio_compra)}</td>
+                          <td>{soles(producto.prcio_venta)}</td>
+                          <td>{margenDe(producto).toFixed(0)}%</td>
                           <td><strong>{stock}</strong></td>
                           <td>
                             <span className="status-pill">
@@ -233,7 +316,7 @@ function Reportes() {
         <div className="data-card">
           <header className="card-heading">
             <h2>Cartera de clientes</h2>
-            <span>{clientes.length} registrados</span>
+            <span>{clientes.length} registrados · compras {conPeriodo ? 'del periodo' : 'de todo el historial'}</span>
           </header>
 
           {clientes.length === 0 ? (

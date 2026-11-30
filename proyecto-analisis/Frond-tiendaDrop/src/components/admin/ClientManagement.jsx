@@ -3,6 +3,8 @@ import UserService from '../../services/user.service';
 import VentaService from '../../services/venta.service';
 import { mensajeDeError } from '../../services/api';
 import ClientPurchaseHistory from './ClientPurchaseHistory';
+import Icon from '../Icon';
+import { useAvisos } from '../shared/avisos-context';
 
 const clienteVacio = {
   nombre: '', apellido: '', correo: '', dni: '', telefono: '', direccion: '', rol: 'CLIENTE',
@@ -26,6 +28,7 @@ function ClientManagement() {
   const [cargando, setCargando] = useState(true);
   const [mensaje, setMensaje] = useState('');
   const [clienteHistorial, setClienteHistorial] = useState(null);
+  const { confirmar, avisar } = useAvisos();
 
   const cargar = async () => {
     setCargando(true);
@@ -74,7 +77,7 @@ function ClientManagement() {
       else await UserService.create(datos);
       cancelar();
       await cargar();
-      setMensaje('Cliente guardado correctamente.');
+      avisar(editandoId ? 'Cliente actualizado.' : `Cliente ${datos.nombre} creado.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No se pudo guardar. Revisa que el correo no esté repetido.'));
     }
@@ -91,11 +94,20 @@ function ClientManagement() {
   };
 
   const eliminar = async (cliente) => {
-    if (!window.confirm(`¿Eliminar a ${cliente.nombre}? Esta acción no se puede deshacer.`)) return;
+    const nombre = `${cliente.nombre} ${cliente.apellido || ''}`.trim();
+    const pedidos = compras[cliente.id]?.pedidos || 0;
+    const seguro = await confirmar({
+      titulo: `¿Eliminar a ${nombre}?`,
+      detalle: pedidos
+        ? `Tiene ${pedidos} ${pedidos === 1 ? 'compra registrada' : 'compras registradas'}: el sistema no deja eliminar clientes con ventas.`
+        : 'Se borran sus datos de contacto. No se puede deshacer.',
+      accion: 'Eliminar cliente',
+    });
+    if (!seguro) return;
     try {
       await UserService.remove(cliente.id);
       await cargar();
-      setMensaje('Cliente eliminado.');
+      avisar(`${nombre} eliminado.`);
     } catch {
       setMensaje('No se puede eliminar este cliente porque tiene ventas asociadas.');
     }
@@ -112,15 +124,18 @@ function ClientManagement() {
         <div>
           <h1>Clientes</h1>
         </div>
+      </header>
+      <div className="module-toolbar">
         <label className="admin-search">
-          <span>⌕</span>
+          <Icon name="search" size={18} />
           <input
             value={busqueda}
             onChange={(evento) => setBusqueda(evento.target.value)}
             placeholder="Buscar nombre, correo o DNI"
+            aria-label="Buscar cliente"
           />
         </label>
-      </header>
+      </div>
 
       {mensaje && <div className="admin-notice" role="status">{mensaje}</div>}
 

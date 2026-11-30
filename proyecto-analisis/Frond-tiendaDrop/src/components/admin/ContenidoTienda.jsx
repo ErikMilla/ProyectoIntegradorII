@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import ContentService from '../../services/content.service';
 import { mensajeDeError, resolverUrlImagen } from '../../services/api';
+import { useAvisos } from '../shared/avisos-context';
 
 const INICIAL = {
   etiqueta: 'Catálogo 2026',
@@ -19,6 +20,7 @@ function ContenidoTienda() {
   const [imagen, setImagen] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState('');
+  const { avisar } = useAvisos();
 
   useEffect(() => {
     ContentService.obtener({ refrescar: true })
@@ -48,7 +50,7 @@ function ContenidoTienda() {
       const { data } = await ContentService.actualizar(contenido, imagen);
       setContenido({ ...INICIAL, ...data });
       setImagen(null);
-      setMensaje('Contenido publicado correctamente.');
+      avisar('Cambios publicados en la tienda.');
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No pudimos guardar los cambios.'));
     } finally {

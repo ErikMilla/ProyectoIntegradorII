@@ -3,6 +3,8 @@ import { useAuth } from '../../context/auth';
 import UserService from '../../services/user.service';
 import { mensajeDeError } from '../../services/api';
 import UserForm from './UserForm';
+import Icon from '../Icon';
+import { useAvisos } from '../shared/avisos-context';
 
 const ROLES = ['CLIENTE', 'ADMIN', 'ALMACENERO', 'VENDEDOR'];
 const USUARIO_VACIO = {
@@ -29,6 +31,7 @@ function UserManagement() {
   const [guardando, setGuardando] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
   const [formulario, setFormulario] = useState(usuarioParaFormulario());
+  const { confirmar, avisar } = useAvisos();
 
   const cargar = async () => {
     setCargando(true);
@@ -58,7 +61,7 @@ function UserManagement() {
       else await UserService.create(formulario);
       limpiarFormulario();
       await cargar();
-      setMensaje(editandoId ? 'Usuario actualizado correctamente.' : 'Usuario creado correctamente.');
+      avisar(editandoId ? 'Usuario actualizado.' : `Usuario ${formulario.nombre} creado.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No se pudo guardar el usuario.'));
     } finally {
@@ -73,22 +76,38 @@ function UserManagement() {
   };
 
   const cambiarRol = async (usuario, rol) => {
+    // El select está atado al estado: si se cancela, vuelve solo al rol anterior.
+    const seguro = await confirmar({
+      titulo: `¿Cambiar el rol de ${usuario.nombre} a ${rol}?`,
+      detalle: `Hoy es ${usuario.rol}. El rol define qué puede ver y hacer en el sistema.`,
+      accion: 'Cambiar rol',
+      peligro: rol === 'ADMIN',
+    });
+    if (!seguro) return;
     try {
       await UserService.update(usuario.id, { ...usuario, rol, contraseña: '' });
       await cargar();
-      setMensaje(`Rol de ${usuario.nombre} actualizado a ${rol}.`);
+      setMensaje('');
+      avisar(`${usuario.nombre} ahora es ${rol}.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No se pudo actualizar el rol.'));
     }
   };
 
   const eliminar = async (usuario) => {
-    if (!window.confirm(`¿Eliminar a ${usuario.nombre}? Esta acción no se puede deshacer.`)) return;
+    const nombre = `${usuario.nombre} ${usuario.apellido || ''}`.trim();
+    const seguro = await confirmar({
+      titulo: `¿Eliminar a ${nombre}?`,
+      detalle: `Su cuenta (${usuario.correo}, ${usuario.rol}) deja de poder iniciar sesión. No se puede deshacer.`,
+      accion: 'Eliminar usuario',
+    });
+    if (!seguro) return;
     try {
       await UserService.remove(usuario.id);
       if (editandoId === usuario.id) limpiarFormulario();
       await cargar();
-      setMensaje('Usuario eliminado correctamente.');
+      setMensaje('');
+      avisar(`${nombre} eliminado.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No se pudo eliminar el usuario. Puede tener ventas asociadas.'));
     }
@@ -110,18 +129,19 @@ function UserManagement() {
         <div>
           <h1>Usuarios</h1>
         </div>
-        <div className="module-actions">
-          <label className="admin-search">
-            <span aria-hidden="true">⌕</span>
-            <input
-              value={busqueda}
-              onChange={(evento) => setBusqueda(evento.target.value)}
-              placeholder="Buscar usuario"
-            />
-          </label>
-          <button className="primary-button" type="button" onClick={limpiarFormulario}>+ Nuevo usuario</button>
-        </div>
+        <button className="primary-button" type="button" onClick={limpiarFormulario}>+ Nuevo usuario</button>
       </header>
+      <div className="module-toolbar">
+        <label className="admin-search">
+          <Icon name="search" size={18} />
+          <input
+            value={busqueda}
+            onChange={(evento) => setBusqueda(evento.target.value)}
+            placeholder="Buscar usuario"
+            aria-label="Buscar usuario"
+          />
+        </label>
+      </div>
 
       {mensaje && <div className="admin-notice" role="status">{mensaje}</div>}
 

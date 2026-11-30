@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { mensajeDeError } from '../../services/api';
+import { useAvisos } from './avisos-context';
 
 /**
  * Lista + formulario para catalogos que solo tienen nombre: Marcas y Categorias.
@@ -9,6 +10,7 @@ function CatalogoSimple({ titulo, ejemplo, items, onCrear, onActualizar, onElimi
   const [nombre, setNombre] = useState('');
   const [editandoId, setEditandoId] = useState(null);
   const [mensaje, setMensaje] = useState('');
+  const { confirmar, avisar } = useAvisos();
 
   const enMinuscula = titulo.toLowerCase();
 
@@ -21,18 +23,25 @@ function CatalogoSimple({ titulo, ejemplo, items, onCrear, onActualizar, onElimi
       setNombre('');
       setEditandoId(null);
       await onCambio();
-      setMensaje(`${titulo} guardada correctamente.`);
+      setMensaje('');
+      avisar(`${titulo} «${nombre.trim()}» guardada.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, `No se pudo guardar. Verifica que la ${enMinuscula} no esté repetida.`));
     }
   };
 
   const eliminar = async (item) => {
-    if (!window.confirm(`¿Eliminar ${item.nombre}?`)) return;
+    const seguro = await confirmar({
+      titulo: `¿Eliminar la ${enMinuscula} «${item.nombre}»?`,
+      detalle: `Solo se puede eliminar si ningún producto la usa. No se puede deshacer.`,
+      accion: `Eliminar ${enMinuscula}`,
+    });
+    if (!seguro) return;
     try {
       await onEliminar(item.id);
       await onCambio();
-      setMensaje(`${titulo} eliminada.`);
+      setMensaje('');
+      avisar(`${titulo} «${item.nombre}» eliminada.`);
     } catch {
       setMensaje('No se puede eliminar porque algún producto la está usando.');
     }

@@ -9,6 +9,7 @@ import InvoiceManagement from '../../components/admin/InvoiceManagement';
 import ClientManagement from '../../components/admin/ClientManagement';
 import Configuracion from '../../components/admin/Configuracion';
 import ContenidoTienda from '../../components/admin/ContenidoTienda';
+import { AvisosProvider } from '../../components/shared/Avisos';
 import '../../css/Intranet.css';
 
 const MENU = [
@@ -40,17 +41,19 @@ function IntranetAdmin() {
   };
 
   return (
-    <div className="backoffice-layout">
-      <BarraLateral
-        titulo="Administración"
-        opciones={MENU}
-        seccionActiva={seccion}
-        setSeccionActiva={setSeccion}
-      />
-      <main className="backoffice-content">
-        {secciones[seccion] || secciones.dashboard}
-      </main>
-    </div>
+    <AvisosProvider>
+      <div className="backoffice-layout">
+        <BarraLateral
+          titulo="Administración"
+          opciones={MENU}
+          seccionActiva={seccion}
+          setSeccionActiva={setSeccion}
+        />
+        <main className="backoffice-content">
+          {secciones[seccion] || secciones.dashboard}
+        </main>
+      </div>
+    </AvisosProvider>
   );
 }
 

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import VentaService from '../../services/venta.service';
 import { mensajeDeError } from '../../services/api';
+import Icon from '../Icon';
+import FiltroFechas from '../shared/FiltroFechas';
+import { useAvisos } from '../shared/avisos-context';
+import { COLUMNAS_VENTAS, aCsv, nombreArchivo } from '../../utils/reportes';
+import { descargarTexto } from '../../utils/descarga';
 
 const soles = (valor) => `S/${Number(valor || 0).toFixed(2)}`;
 const fechaHora = (valor) => (valor
@@ -24,6 +29,8 @@ function InvoiceManagement({ onCreateSale }) {
   const [fechaHasta, setFechaHasta] = useState('');
   const [pagina, setPagina] = useState(0);
   const [totalPaginas, setTotalPaginas] = useState(0);
+  const [descargando, setDescargando] = useState(false);
+  const { confirmar, avisar } = useAvisos();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -55,14 +62,34 @@ function InvoiceManagement({ onCreateSale }) {
   };
 
   const anular = async (id) => {
-    if (!window.confirm('¿Anular esta venta? El stock de sus productos será restaurado.')) return;
+    const numero = `F-${String(id).padStart(5, '0')}`;
+    const seguro = await confirmar({
+      titulo: `¿Anular la venta ${numero}?`,
+      detalle: 'El comprobante deja de ser válido y las unidades vendidas vuelven al inventario. No se puede deshacer.',
+      accion: 'Anular venta',
+    });
+    if (!seguro) return;
     try {
       await VentaService.deleteVenta(id);
       setSeleccionada(null);
       await cargar();
-      setMensaje('Venta anulada y stock restaurado.');
+      avisar(`Venta ${numero} anulada. El stock se restauró.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No se pudo anular la venta.'));
+    }
+  };
+
+  /** Descarga todas las facturas del filtro, no solo la página visible. */
+  const descargar = async () => {
+    setDescargando(true);
+    try {
+      const rango = { desde: fechaDesde, hasta: fechaHasta };
+      const todas = await VentaService.buscarTodas({ q: busqueda, ...rango });
+      descargarTexto(nombreArchivo('facturas', rango), aCsv(COLUMNAS_VENTAS, todas));
+    } catch (error) {
+      setMensaje(mensajeDeError(error, 'No se pudo preparar el archivo de facturas.'));
+    } finally {
+      setDescargando(false);
     }
   };
 
@@ -79,32 +106,57 @@ function InvoiceManagement({ onCreateSale }) {
           <h1>Facturas</h1>
         </div>
         <div className="module-actions">
-          <label className="invoice-date-filter">Desde<input type="date" value={fechaDesde} onChange={(e) => { setFechaDesde(e.target.value); setPagina(0); }} /></label>
-          <label className="invoice-date-filter">Hasta<input type="date" value={fechaHasta} onChange={(e) => { setFechaHasta(e.target.value); setPagina(0); }} /></label>
-          <label className="admin-search">
-            <span>⌕</span>
-            <input
-              value={busqueda}
-              onChange={(evento) => { setBusqueda(evento.target.value); setPagina(0); }}
-              placeholder="Buscar factura o cliente"
-            />
-          </label>
           <button
-            className="icon-button"
-            onClick={() => setMostrarIgv(!mostrarIgv)}
-            aria-label="Mostrar u ocultar IGV"
+            type="button"
+            className="secondary-button"
+            onClick={descargar}
+            disabled={descargando || (!cargando && visibles.length === 0)}
           >
-            ▥
+            {descargando ? 'Preparando…' : 'Descargar Excel'}
           </button>
           <button className="primary-button" onClick={onCreateSale}>+ Nueva venta</button>
         </div>
       </header>
+      <div className="module-toolbar">
+        <label className="admin-search">
+          <Icon name="search" size={18} />
+          <input
+            value={busqueda}
+            onChange={(evento) => { setBusqueda(evento.target.value); setPagina(0); }}
+            placeholder="Buscar factura o cliente"
+            aria-label="Buscar factura o cliente"
+          />
+        </label>
+        <FiltroFechas
+          rango={{ desde: fechaDesde, hasta: fechaHasta }}
+          onChange={({ desde, hasta }) => { setFechaDesde(desde); setFechaHasta(hasta); setPagina(0); }}
+        />
+        <button
+          type="button"
+          className="secondary-button toggle-button"
+          onClick={() => setMostrarIgv(!mostrarIgv)}
+          aria-pressed={mostrarIgv}
+        >
+          {mostrarIgv ? 'Ocultar IGV' : 'Mostrar IGV'}
+        </button>
+      </div>
 
       {mensaje && <div className="admin-notice" role="status">{mensaje}</div>}
 
       <div className="data-card">
         {cargando ? (
           <div className="empty-state">Cargando facturas…</div>
+        ) : visibles.length === 0 && (busqueda || fechaDesde || fechaHasta) ? (
+          <div className="empty-state">
+            <strong>Sin facturas con estos filtros</strong>
+            <span>Prueba con otro periodo o con otra búsqueda.</span>
+            <button
+              className="secondary-button"
+              onClick={() => { setBusqueda(''); setFechaDesde(''); setFechaHasta(''); setPagina(0); }}
+            >
+              Quitar filtros
+            </button>
+          </div>
         ) : visibles.length === 0 ? (
           <div className="empty-state">
             <strong>No hay facturas registradas</strong>
