@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // Backend al que el proxy reenvia /api y /uploads.
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8081'
+const BACKEND_URL = 'http://localhost:8081'
 
 // Para el navegador, /api esta en el mismo dominio que la pagina, asi que no
 // hay CORS. Pero el navegador igual envia "Origin" (por ejemplo el dominio del
