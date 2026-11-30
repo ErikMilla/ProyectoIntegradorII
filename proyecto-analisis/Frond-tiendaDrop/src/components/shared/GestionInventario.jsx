@@ -52,7 +52,27 @@ function ResumenTallas({ producto }) {
   );
 }
 
+/** Por debajo de este ancho la foto se ve pixelada en la ficha y la portada. */
+const ANCHO_MINIMO_FOTO = 600;
+
 function GestionInventario() {
+  const [avisoFoto, setAvisoFoto] = useState('');
+
+  /** Lee el tamaño real de la foto elegida y avisa si es muy pequeña. */
+  const revisarResolucion = (archivo) => {
+    setAvisoFoto('');
+    if (!archivo) return;
+    const url = URL.createObjectURL(archivo);
+    const imagen = new Image();
+    imagen.onload = () => {
+      if (imagen.naturalWidth < ANCHO_MINIMO_FOTO) {
+        setAvisoFoto(`La foto mide ${imagen.naturalWidth} × ${imagen.naturalHeight} px y se verá borrosa. Usa una de al menos ${ANCHO_MINIMO_FOTO} px de ancho.`);
+      }
+      URL.revokeObjectURL(url);
+    };
+    imagen.src = url;
+  };
+
   const [pestana, setPestana] = useState('productos');
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -478,8 +498,13 @@ function GestionInventario() {
                   Imagen
                   <input
                     required type="file" accept="image/png,image/jpeg,image/webp"
-                    onChange={(evento) => setFormulario({ ...formulario, archivo: evento.target.files[0] })}
+                    onChange={(evento) => {
+                      const archivo = evento.target.files[0];
+                      setFormulario({ ...formulario, archivo });
+                      revisarResolucion(archivo);
+                    }}
                   />
+                  {avisoFoto && <small className="photo-warning" role="status">{avisoFoto}</small>}
                 </label>
               )}
             </div>
@@ -495,7 +520,7 @@ function GestionInventario() {
 
             {formulario.variantes.map((variante, indice) => (
               <div className="variant-row" key={indice}>
-                <label>
+                <label className="variant-marca">
                   Marca
                   <select
                     required
@@ -509,34 +534,34 @@ function GestionInventario() {
                   </select>
                 </label>
 
-                <label>
+                <label className="variant-talla">
                   Talla
                   <input
-                    required min="1" step="0.5" type="number"
+                    required min="1" step="0.5" type="number" inputMode="decimal" placeholder="Ej. 42"
                     value={variante.talla}
                     onChange={(evento) => cambiarVariante(indice, 'talla', evento.target.value)}
                   />
                 </label>
 
-                <label>
+                <label className="variant-stock">
                   Stock
                   <input
-                    required min="0" type="number"
+                    required min="0" type="number" inputMode="numeric" placeholder="0"
                     value={variante.stock}
                     onChange={(evento) => cambiarVariante(indice, 'stock', evento.target.value)}
                   />
                 </label>
 
-                <label>
+                <label className="variant-color">
                   Color
                   <input
-                    required
+                    required placeholder="Ej. Blanco"
                     value={variante.color}
                     onChange={(evento) => cambiarVariante(indice, 'color', evento.target.value)}
                   />
                 </label>
 
-                <label>
+                <label className="variant-genero">
                   Género
                   <select
                     value={variante.genero}
@@ -551,6 +576,8 @@ function GestionInventario() {
                 <button
                   type="button"
                   className="remove-variant"
+                  aria-label={`Quitar talla ${variante.talla || indice + 1}`}
+                  title="Quitar esta talla"
                   disabled={formulario.variantes.length === 1}
                   onClick={() => quitarVariante(indice)}
                 >

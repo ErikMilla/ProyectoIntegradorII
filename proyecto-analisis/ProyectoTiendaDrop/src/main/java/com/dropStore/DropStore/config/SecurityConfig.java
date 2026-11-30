@@ -90,6 +90,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/ventas/pagina").hasAnyRole("ADMIN", "ALMACENERO", "VENDEDOR")
                 .requestMatchers(HttpMethod.GET, "/api/v1/ventas/reportes/**").hasAnyRole("ADMIN", "ALMACENERO", "VENDEDOR")
                 .requestMatchers(HttpMethod.GET, "/api/v1/ventas/**").hasAnyRole("ADMIN", "ALMACENERO", "VENDEDOR", "CLIENTE")
+                .requestMatchers(HttpMethod.POST, "/api/v1/ventas/*/cancelar").hasAnyRole("CLIENTE", "ADMIN", "VENDEDOR")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/ventas/*/estado").hasAnyRole("ADMIN", "ALMACENERO", "VENDEDOR")
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/ventas/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             );

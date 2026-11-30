@@ -1,7 +1,14 @@
+import {
+  MENSAJE_CELULAR, MENSAJE_DNI_O_RUC, PATRON_CELULAR, PATRON_DNI_O_RUC, soloDigitos,
+} from '../../utils/documentos';
+
 function UserForm({ formulario, editando, guardando, rolBloqueado, onChange, onSubmit, onCancel }) {
-  const campo = (nombre) => ({
+  const campo = (nombre, maxDigitos) => ({
     value: formulario[nombre],
-    onChange: (evento) => onChange({ ...formulario, [nombre]: evento.target.value }),
+    onChange: (evento) => onChange({
+      ...formulario,
+      [nombre]: maxDigitos ? soloDigitos(evento.target.value, maxDigitos) : evento.target.value,
+    }),
   });
 
   return (
@@ -23,8 +30,8 @@ function UserForm({ formulario, editando, guardando, rolBloqueado, onChange, onS
           Correo
           <input required type="email" autoComplete="off" {...campo('correo')} />
         </label>
-        <label>DNI<input maxLength="20" {...campo('dni')} /></label>
-        <label>Teléfono<input maxLength="20" {...campo('telefono')} /></label>
+        <label>DNI/RUC<input inputMode="numeric" pattern={PATRON_DNI_O_RUC} title={MENSAJE_DNI_O_RUC} placeholder="8 u 11 dígitos" {...campo('dni', 11)} /></label>
+        <label>Celular<input inputMode="tel" pattern={PATRON_CELULAR} title={MENSAJE_CELULAR} placeholder="9XXXXXXXX" {...campo('telefono', 9)} /></label>
         <label className="full-field">Dirección<input maxLength="160" {...campo('direccion')} /></label>
         <label className="full-field">
           Rol

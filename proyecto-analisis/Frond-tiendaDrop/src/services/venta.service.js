@@ -22,6 +22,10 @@ const VentaService = {
   getResumenReportes: () => api.get('/v1/ventas/reportes/resumen'),
   getVenta: (id) => api.get(`/v1/ventas/${id}`),
   deleteVenta: (id) => api.delete(`/v1/ventas/${id}`),
+  /** Tracking: CONFIRMADO, PREPARANDO, EN_CAMINO o ENTREGADO. */
+  cambiarEstadoEnvio: (id, estado) => api.put(`/v1/ventas/${id}/estado`, { estado }),
+  /** El cliente cancela su pedido (solo confirmado o en preparación). */
+  cancelarPedido: (id) => api.post(`/v1/ventas/${id}/cancelar`),
 };
 
 export default VentaService;

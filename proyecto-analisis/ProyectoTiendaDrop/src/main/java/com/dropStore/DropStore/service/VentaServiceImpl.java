@@ -67,6 +67,7 @@ public class VentaServiceImpl implements IVentaService {
         venta.setFecha(new Date());
         venta.setMetodo_pago(ventaDto.getMetodoPago());
         venta.setTipo_venta(tipoVentaDe(ventaDto));
+        SeguimientoPedido.iniciar(venta, venta.getFecha());
         venta.setCostoEnvio(Math.max(0, ventaDto.getCostoEnvio()));
         venta.setCodigoDescuento(tasaDescuento > 0 ? ventaDto.getCodigoDescuento().trim().toUpperCase() : null);
         venta.setDescuento(0.0);
@@ -113,17 +114,28 @@ public class VentaServiceImpl implements IVentaService {
             subtotal += precioUnitario * item.getCantidad();
         }
 
-        double descuento = subtotal * tasaDescuento;
-        double baseConDescuento = subtotal - descuento;
-        double igv = baseConDescuento * TASA_IGV;
-        ventaGuardada.setSubtotal(subtotal);
+        // Los precios de catalogo YA incluyen el IGV: el total es lo que suman
+        // los productos (menos el cupon) mas el envio. El IGV no se agrega
+        // encima; solo se informa la parte del total que corresponde a IGV.
+        double descuento = redondear(subtotal * tasaDescuento);
+        double total = redondear(subtotal - descuento + ventaGuardada.getCostoEnvio());
+        ventaGuardada.setSubtotal(redondear(subtotal));
         ventaGuardada.setDescuento(descuento);
-        ventaGuardada.setIgv(igv);
-        ventaGuardada.setTotal(baseConDescuento + igv + ventaGuardada.getCostoEnvio());
+        ventaGuardada.setIgv(igvIncluido(total));
+        ventaGuardada.setTotal(total);
 
         Venta resultado = ventaRepository.save(ventaGuardada);
         eventos.publishEvent(new StockActualizadoEvent("venta"));
         return resultado;
+    }
+
+    /** Parte de un monto con IGV incluido que corresponde al impuesto. */
+    static double igvIncluido(double montoConIgv) {
+        return redondear(montoConIgv - montoConIgv / (1 + TASA_IGV));
+    }
+
+    private static double redondear(double monto) {
+        return Math.round(monto * 100.0) / 100.0;
     }
 
     /** Cupón público de demostración. El servidor decide el porcentaje. */
@@ -177,13 +189,24 @@ public class VentaServiceImpl implements IVentaService {
         return detalleVentaRepository.findByVentaId(ventaId);
     }
 
-    /** Anular una venta devuelve al inventario todo lo que se habia descontado. */
+    /**
+     * El cliente (o el personal) cancela un pedido online que aun no salio:
+     * queda guardado como CANCELADO y su stock vuelve al inventario.
+     */
     @Override
     @Transactional
-    public void eliminarVenta(Long ventaId) {
+    public Venta cancelarVenta(Long ventaId) {
         Venta venta = ventaRepository.findById(ventaId)
                 .orElseThrow(() -> new RuntimeException("Venta no encontrada con ID: " + ventaId));
+        SeguimientoPedido.cancelar(venta, new Date());
+        devolverStock(ventaId);
+        Venta cancelada = ventaRepository.save(venta);
+        eventos.publishEvent(new StockActualizadoEvent("cancelacion"));
+        return cancelada;
+    }
 
+    /** Devuelve al inventario las unidades de una venta. */
+    private List<DetalleVenta> devolverStock(Long ventaId) {
         List<DetalleVenta> detalles = detalleVentaRepository.findByVentaId(ventaId);
         for (DetalleVenta detalle : detalles) {
             Long varianteId = detalle.getDetalle_producto().getId();
@@ -192,6 +215,20 @@ public class VentaServiceImpl implements IVentaService {
             variante.setStock(variante.getStock() + detalle.getCantidad());
             detalleProductoRepository.save(variante);
         }
+        return detalles;
+    }
+
+    /** Anular una venta devuelve al inventario todo lo que se habia descontado. */
+    @Override
+    @Transactional
+    public void eliminarVenta(Long ventaId) {
+        Venta venta = ventaRepository.findById(ventaId)
+                .orElseThrow(() -> new RuntimeException("Venta no encontrada con ID: " + ventaId));
+
+        // Si el pedido ya estaba cancelado, su stock se devolvio al cancelarlo.
+        List<DetalleVenta> detalles = SeguimientoPedido.estaCancelado(venta)
+                ? detalleVentaRepository.findByVentaId(ventaId)
+                : devolverStock(ventaId);
 
         detalleVentaRepository.deleteAll(detalles);
         ventaRepository.delete(venta);

@@ -4,19 +4,17 @@ import { useAuth } from '../context/auth';
 import { resolverUrlImagen } from '../services/api';
 import { soles, talla } from '../utils/formato';
 import Icon from '../components/Icon';
+import { calcularTotales } from '../utils/precios';
 import '../css/Checkout.css';
 
 const COSTO_ENVIO = 17.00;
-const PORCENTAJE_IGV = 0.18;
 
 function CartPage() {
   const { cartItems, cartTotal, itemCount, removeItem, updateQuantity, clearCart } = useCart();
   const { currentUser } = useAuth();
   const navigate = useNavigate();
 
-  const subtotal = cartTotal;
-  const igv = subtotal * PORCENTAJE_IGV;
-  const totalFinal = subtotal + igv + COSTO_ENVIO;
+  const { subtotal, igv, total: totalFinal } = calcularTotales({ subtotal: cartTotal, envio: COSTO_ENVIO });
 
   const handleCheckout = () => {
     navigate(currentUser ? '/proceso-pago' : '/login', {
@@ -97,8 +95,8 @@ function CartPage() {
           <dl className="checkout-totals">
             <div><dt>Subtotal</dt><dd>{soles(subtotal)}</dd></div>
             <div><dt>Envío</dt><dd>{soles(COSTO_ENVIO)}</dd></div>
-            <div><dt>IGV (18 %)</dt><dd>{soles(igv)}</dd></div>
             <div className="checkout-grand"><dt>Total</dt><dd>{soles(totalFinal)}</dd></div>
+            <div className="igv-note"><dt>Incluye IGV (18 %)</dt><dd>{soles(igv)}</dd></div>
           </dl>
           <button type="button" className="btn btn--red btn--block checkout-cta" onClick={handleCheckout}>
             {currentUser ? 'Ir a pagar' : 'Inicia sesión para pagar'}

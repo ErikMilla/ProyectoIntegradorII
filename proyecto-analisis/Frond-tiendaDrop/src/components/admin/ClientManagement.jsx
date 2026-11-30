@@ -5,6 +5,10 @@ import { mensajeDeError } from '../../services/api';
 import ClientPurchaseHistory from './ClientPurchaseHistory';
 import Icon from '../Icon';
 import { useAvisos } from '../shared/avisos-context';
+import {
+  MENSAJE_CELULAR, MENSAJE_DNI_O_RUC, PATRON_CELULAR, PATRON_DNI_O_RUC, soloDigitos,
+} from '../../utils/documentos';
+import { estaCancelado } from '../../utils/seguimiento';
 
 const clienteVacio = {
   nombre: '', apellido: '', correo: '', dni: '', telefono: '', direccion: '', rol: 'CLIENTE',
@@ -54,7 +58,8 @@ function ClientManagement() {
     const id = venta.usuario?.id;
     if (!id) return acumulado;
     const actual = acumulado[id] || { pedidos: 0, total: 0 };
-    acumulado[id] = { pedidos: actual.pedidos + 1, total: actual.total + Number(venta.total || 0) };
+    const monto = estaCancelado(venta) ? 0 : Number(venta.total || 0);
+    acumulado[id] = { pedidos: actual.pedidos + 1, total: actual.total + monto };
     return acumulado;
   }, {}), [ventas]);
 
@@ -113,9 +118,12 @@ function ClientManagement() {
     }
   };
 
-  const campo = (clave) => ({
+  const campo = (clave, maxDigitos) => ({
     value: formulario[clave],
-    onChange: (evento) => setFormulario({ ...formulario, [clave]: evento.target.value }),
+    onChange: (evento) => setFormulario({
+      ...formulario,
+      [clave]: maxDigitos ? soloDigitos(evento.target.value, maxDigitos) : evento.target.value,
+    }),
   });
 
   return (
@@ -201,8 +209,8 @@ function ClientManagement() {
             <label>Nombres<input required {...campo('nombre')} /></label>
             <label>Apellidos<input {...campo('apellido')} /></label>
             <label className="full-field">Correo<input required type="email" {...campo('correo')} /></label>
-            <label>DNI/RUC<input {...campo('dni')} /></label>
-            <label>Teléfono<input {...campo('telefono')} /></label>
+            <label>DNI/RUC<input inputMode="numeric" pattern={PATRON_DNI_O_RUC} title={MENSAJE_DNI_O_RUC} placeholder="8 u 11 dígitos" {...campo('dni', 11)} /></label>
+            <label>Celular<input inputMode="tel" pattern={PATRON_CELULAR} title={MENSAJE_CELULAR} placeholder="9XXXXXXXX" {...campo('telefono', 9)} /></label>
             <label className="full-field">Dirección<input {...campo('direccion')} /></label>
           </div>
 

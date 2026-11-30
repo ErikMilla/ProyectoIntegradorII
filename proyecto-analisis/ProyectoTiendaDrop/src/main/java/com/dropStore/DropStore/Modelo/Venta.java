@@ -43,6 +43,24 @@ public class Venta {
 
     @Column(name = "direccion_envio", length = 255)
     private String direccionEnvio;
+
+    // --- Seguimiento del pedido (tracking) ---
+    // CONFIRMADO -> PREPARANDO -> EN_CAMINO -> ENTREGADO. Cada paso guarda
+    // cuando ocurrio para mostrarlo en la linea de tiempo del cliente.
+    @Column(name = "estado_envio", length = 20)
+    private String estadoEnvio;
+
+    @Column(name = "fecha_preparacion")
+    private Date fechaPreparacion;
+
+    @Column(name = "fecha_envio")
+    private Date fechaEnvio;
+
+    @Column(name = "fecha_entrega")
+    private Date fechaEntrega;
+
+    @Column(name = "fecha_cancelacion")
+    private Date fechaCancelacion;
     
     // --- FIN DE CAMPOS NUEVOS ---
     
@@ -167,5 +185,56 @@ public class Venta {
 
     public void setDireccionEnvio(String direccionEnvio) {
         this.direccionEnvio = direccionEnvio;
+    }
+
+    /**
+     * Estado de envio efectivo. Las ventas anteriores al seguimiento no tienen
+     * estado guardado: las presenciales se entregaron en tienda y las online se
+     * muestran como confirmadas.
+     */
+    public String getEstadoEnvio() {
+        if (estadoEnvio != null) return estadoEnvio;
+        return esPresencial() ? "ENTREGADO" : "CONFIRMADO";
+    }
+
+    public void setEstadoEnvio(String estadoEnvio) {
+        this.estadoEnvio = estadoEnvio;
+    }
+
+    public Date getFechaPreparacion() {
+        return fechaPreparacion;
+    }
+
+    public void setFechaPreparacion(Date fechaPreparacion) {
+        this.fechaPreparacion = fechaPreparacion;
+    }
+
+    public Date getFechaEnvio() {
+        return fechaEnvio;
+    }
+
+    public void setFechaEnvio(Date fechaEnvio) {
+        this.fechaEnvio = fechaEnvio;
+    }
+
+    public Date getFechaEntrega() {
+        if (fechaEntrega == null && estadoEnvio == null && esPresencial()) return fecha;
+        return fechaEntrega;
+    }
+
+    public void setFechaEntrega(Date fechaEntrega) {
+        this.fechaEntrega = fechaEntrega;
+    }
+
+    public Date getFechaCancelacion() {
+        return fechaCancelacion;
+    }
+
+    public void setFechaCancelacion(Date fechaCancelacion) {
+        this.fechaCancelacion = fechaCancelacion;
+    }
+
+    private boolean esPresencial() {
+        return tipo_venta != null && !"online".equalsIgnoreCase(tipo_venta.trim());
     }
 }

@@ -7,9 +7,12 @@ import StockService from '../../services/stock.service';
 import BuscadorCliente from './BuscadorCliente';
 import { useAvisos } from './avisos-context';
 import { calcularVuelto, montosSugeridos, pareceDni } from '../../utils/caja';
+import { calcularTotales } from '../../utils/precios';
+import {
+  MENSAJE_CELULAR, MENSAJE_DNI_O_RUC, PATRON_CELULAR, PATRON_DNI_O_RUC, soloDigitos,
+} from '../../utils/documentos';
 
 const soles = (valor) => `S/${Number(valor || 0).toFixed(2)}`;
-const IGV = 0.18;
 
 /** El carrito en curso sobrevive si el vendedor se va a otra sección y vuelve. */
 const CLAVE_CARRITO_POS = 'dropstore_pos_carrito';
@@ -185,9 +188,8 @@ function PuntoDeVenta({ onVentaRegistrada }) {
     () => carrito.reduce((suma, item) => suma + Number(item.producto?.prcio_venta || 0) * item.cantidad, 0),
     [carrito],
   );
-  const descuento = cuponAplicado ? subtotal * 0.10 : 0;
-  const igv = (subtotal - descuento) * IGV;
-  const total = subtotal - descuento + igv;
+  // Los precios ya incluyen IGV: en tienda no hay envío.
+  const { descuento, igv, total } = calcularTotales({ subtotal, descuento: cuponAplicado ? subtotal * 0.10 : 0 });
   const enEfectivo = metodoPago === 'EFECTIVO';
   const vuelto = enEfectivo ? calcularVuelto(total, montoRecibido) : null;
 
@@ -222,9 +224,12 @@ function PuntoDeVenta({ onVentaRegistrada }) {
     setCreandoCliente(true);
   };
 
-  const campoCliente = (clave) => ({
+  const campoCliente = (clave, maxDigitos) => ({
     value: nuevoCliente[clave],
-    onChange: (evento) => setNuevoCliente({ ...nuevoCliente, [clave]: evento.target.value }),
+    onChange: (evento) => setNuevoCliente({
+      ...nuevoCliente,
+      [clave]: maxDigitos ? soloDigitos(evento.target.value, maxDigitos) : evento.target.value,
+    }),
   });
 
   // ------------------------------------------------------------------- cobrar
@@ -313,8 +318,8 @@ function PuntoDeVenta({ onVentaRegistrada }) {
               <div className="field-grid">
                 <label>Nombres<input required {...campoCliente('nombre')} /></label>
                 <label>Apellidos<input {...campoCliente('apellido')} /></label>
-                <label>DNI<input inputMode="numeric" {...campoCliente('dni')} /></label>
-                <label>Teléfono<input inputMode="tel" {...campoCliente('telefono')} /></label>
+                <label>DNI/RUC<input inputMode="numeric" pattern={PATRON_DNI_O_RUC} title={MENSAJE_DNI_O_RUC} placeholder="8 u 11 dígitos" {...campoCliente('dni', 11)} /></label>
+                <label>Celular<input inputMode="tel" pattern={PATRON_CELULAR} title={MENSAJE_CELULAR} placeholder="9XXXXXXXX" {...campoCliente('telefono', 9)} /></label>
                 <label className="full-field">
                   Correo
                   <input required type="email" placeholder="cliente@correo.com" {...campoCliente('correo')} />
@@ -439,8 +444,8 @@ function PuntoDeVenta({ onVentaRegistrada }) {
           <dl className="sale-totals">
             <div><dt>Subtotal</dt><dd>{soles(subtotal)}</dd></div>
             {descuento > 0 && <div><dt>Descuento</dt><dd>− {soles(descuento)}</dd></div>}
-            <div><dt>IGV (18%)</dt><dd>{soles(igv)}</dd></div>
             <div className="grand-total"><dt>Total</dt><dd>{soles(total)}</dd></div>
+            <div className="igv-note"><dt>Incluye IGV (18 %)</dt><dd>{soles(igv)}</dd></div>
           </dl>
 
           <label>

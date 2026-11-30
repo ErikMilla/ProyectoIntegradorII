@@ -11,6 +11,22 @@ import ProductCard, { ProductCardSkeleton } from '../components/ProductCard';
 import Icon from '../components/Icon';
 import '../css/Home.css';
 
+/** Cuánto se puede agrandar una foto sin que se note pixelada. */
+const ESCALA_MAXIMA_FOTO = 1.5;
+/** Ancho mínimo (px) de la foto del producto en foco, que ocupa media pantalla. */
+const ANCHO_MINIMO_FOCO = 600;
+/** Productos nuevos entre los que se elige el que va en foco. */
+const CANDIDATOS_FOCO = 9;
+
+/** Ancho real de una foto (0 si no carga). */
+const anchoDeFoto = (url) => new Promise((resolver) => {
+  if (!url) { resolver(0); return; }
+  const imagen = new Image();
+  imagen.onload = () => resolver(imagen.naturalWidth);
+  imagen.onerror = () => resolver(0);
+  imagen.src = url;
+});
+
 const GENEROS = ['Hombre', 'Mujer', 'Niños'];
 
 const BENEFICIOS = [
@@ -67,12 +83,34 @@ function Home() {
     .sort((a, b) => (puestoEnRanking.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (puestoEnRanking.get(b.id) ?? Number.MAX_SAFE_INTEGER))
     .slice(0, 4), [disponibles, puestoEnRanking]);
 
+  // Candidatos a "producto en foco" y "recién llegados".
   const novedades = useMemo(
-    () => disponibles.filter((producto) => !destacados.some((item) => item.id === producto.id)).slice(0, 5),
+    () => disponibles.filter((producto) => !destacados.some((item) => item.id === producto.id)).slice(0, CANDIDATOS_FOCO),
     [disponibles, destacados],
   );
 
-  const [enFoco, ...recienLlegados] = novedades;
+  // El bloque en foco ocupa media pantalla: se elige el primer producto nuevo
+  // cuya foto tenga resolución suficiente. Si ninguna la tiene, el primero.
+  const [focoId, setFocoId] = useState(null);
+  useEffect(() => {
+    if (novedades.length === 0) return undefined;
+    let vigente = true;
+    Promise.all(novedades.map((producto) => anchoDeFoto(resolverUrlImagen(producto.foto))))
+      .then((anchos) => {
+        if (!vigente) return;
+        const nitido = novedades.find((_, indice) => anchos[indice] >= ANCHO_MINIMO_FOCO);
+        setFocoId((nitido || novedades[0]).id);
+      });
+    return () => { vigente = false; };
+  }, [novedades]);
+
+  const enFoco = novedades.find((producto) => producto.id === focoId) || null;
+  const recienLlegados = useMemo(
+    () => novedades.filter((producto) => producto.id !== focoId).slice(0, 4),
+    [novedades, focoId],
+  );
+  // Ancho máximo de la foto en foco: así una foto pequeña no se ve pixelada.
+  const [anchoFoco, setAnchoFoco] = useState(null);
 
   useEffect(() => {
     if (destacados.length === 0) return undefined;
@@ -121,7 +159,7 @@ function Home() {
         {contenido.imagenBanner && (
           <p className="home-hero-terms">
             <span className="container">
-              Cupón DROP10: 10&nbsp;% de descuento sobre el subtotal antes del IGV. Envío calculado por separado. Productos participantes según disponibilidad por talla. Vigencia propuesta: del 1 al 24 de diciembre de 2026, sujeta a aprobación comercial.
+              Cupón DROP10: 10&nbsp;% de descuento sobre el precio de los productos (IGV incluido). Envío calculado por separado. Productos participantes según disponibilidad por talla. Vigencia propuesta: del 1 al 24 de diciembre de 2026, sujeta a aprobación comercial.
             </span>
           </p>
         )}
@@ -187,7 +225,13 @@ function Home() {
       {enFoco && (
         <section className="home-spotlight" aria-labelledby="spotlight-title">
           <div className="home-spotlight-media">
-            <img src={resolverUrlImagen(enFoco.foto)} alt={enFoco.nombre} loading="lazy" />
+            <img
+              src={resolverUrlImagen(enFoco.foto)}
+              alt={enFoco.nombre}
+              loading="lazy"
+              style={anchoFoco ? { maxWidth: `${anchoFoco}px` } : undefined}
+              onLoad={(evento) => setAnchoFoco(Math.round(evento.currentTarget.naturalWidth * ESCALA_MAXIMA_FOTO))}
+            />
             {enFoco.modelo && <span className="product-card-code">{enFoco.modelo}</span>}
           </div>
           <div className="home-spotlight-copy">
