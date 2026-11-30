@@ -98,3 +98,17 @@
   .product-card-name,
   .product-card-price { font-size: 1rem; }
 }
+
+/* --- Pulido visual: esquinas suaves y respuesta al pasar el cursor --- */
+.product-card-media {
+  border-radius: var(--radius);
+  transition: box-shadow .25s var(--ease), background-color .25s ease;
+}
+.product-card:hover .product-card-media { background: #e6e6e3; box-shadow: var(--shadow); }
+.product-card-media img { transition: transform .45s var(--ease); }
+.product-card:hover .product-card-media img { transform: scale(1.06) rotate(-2deg); }
+.product-card-code { border-radius: 6px; }
+.product-card-rank { border-radius: 6px; box-shadow: 0 4px 10px rgba(224, 17, 27, .3); }
+@media (prefers-reduced-motion: reduce) {
+  .product-card:hover .product-card-media img { transform: none; }
+}

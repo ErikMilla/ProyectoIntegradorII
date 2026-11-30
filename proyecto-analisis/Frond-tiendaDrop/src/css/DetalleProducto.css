@@ -173,3 +173,10 @@
   .pdp-buy { flex-direction: column; }
   .stepper { align-self: flex-start; }
 }
+
+/* Tallas: transición suave y realce de la elegida. */
+.pdp-size-grid button { transition: border-color .15s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+.pdp-size-grid button[aria-pressed='true'] { box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
+.pdp-gallery { overflow: hidden; border-radius: var(--radius-lg); }
+.pdp-review-form { border-radius: var(--radius); }
+.stepper { border-radius: var(--radius-sm); overflow: hidden; }

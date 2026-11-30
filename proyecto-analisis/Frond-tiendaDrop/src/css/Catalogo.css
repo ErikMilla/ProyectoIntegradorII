@@ -118,3 +118,8 @@
   .catalog-filters-head { display: flex; align-items: center; justify-content: space-between; }
   .catalog-sizes { grid-template-columns: repeat(6, 1fr); }
 }
+
+/* Filtros como píldoras: se distinguen mejor de las tarjetas de producto. */
+.catalog-options button { border-radius: 999px; padding-inline: .875rem; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.catalog-sizes button { transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.catalog-chips button { border-radius: 999px; }
