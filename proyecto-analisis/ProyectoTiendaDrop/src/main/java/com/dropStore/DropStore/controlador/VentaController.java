@@ -17,6 +17,7 @@ import com.dropStore.DropStore.Modelo.DetalleVenta;
 import com.dropStore.DropStore.security.SessionUser;
 import org.springframework.security.core.Authentication;
 import com.dropStore.DropStore.service.ReporteService;
+import com.dropStore.DropStore.service.SeguimientoPedido;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import java.time.LocalDate;
@@ -123,6 +124,10 @@ public class VentaController {
                 item.put("producto", detalle.getDetalle_producto().getProducto().getNombre());
                 item.put("talla", detalle.getDetalle_producto().getTalla());
                 item.put("color", detalle.getDetalle_producto().getColor());
+                item.put("modelo", detalle.getDetalle_producto().getProducto().getModelo());
+                item.put("foto", detalle.getDetalle_producto().getProducto().getFoto());
+                item.put("marca", detalle.getDetalle_producto().getMarca() == null
+                        ? null : detalle.getDetalle_producto().getMarca().getNombre());
                 return item;
             }).collect(Collectors.toList());
             Map<String, Object> response = new LinkedHashMap<>();
@@ -130,6 +135,52 @@ public class VentaController {
             response.put("items", items);
             return ResponseEntity.ok(response);
         }).orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * Cambia el estado de envio (tracking) de un pedido. Solo el personal;
+     * la regla de acceso esta en SecurityConfig.
+     */
+    @PutMapping("/{id}/estado")
+    public ResponseEntity<?> cambiarEstadoEnvio(@PathVariable Long id, @RequestBody Map<String, String> datos) {
+        String estado = SeguimientoPedido.normalizar(datos.get("estado"));
+        if (estado == null) {
+            return ResponseEntity.badRequest().body(Map.of("message",
+                    "Estado no válido. Usa: " + String.join(", ", SeguimientoPedido.ESTADOS) + "."));
+        }
+        return ventaRepository.findById(id).<ResponseEntity<?>>map(venta -> {
+            if (SeguimientoPedido.estaCancelado(venta)) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of("message", "El pedido fue cancelado; su estado ya no cambia."));
+            }
+            SeguimientoPedido.cambiarEstado(venta, estado, new Date());
+            return ResponseEntity.ok(ventaRepository.save(venta));
+        }).orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "Venta no encontrada.")));
+    }
+
+    /**
+     * Cancelar un pedido online: el cliente dueño del pedido (o el personal)
+     * mientras este confirmado o en preparacion. El stock vuelve al inventario.
+     */
+    @PostMapping("/{id}/cancelar")
+    public ResponseEntity<?> cancelarPedido(@PathVariable Long id, Authentication autenticacion) {
+        SessionUser sesion = (SessionUser) autenticacion.getPrincipal();
+        Venta venta = ventaRepository.findById(id).orElse(null);
+        if (venta == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Pedido no encontrado."));
+        }
+        if ("CLIENTE".equals(sesion.rol())
+                && (venta.getUsuario() == null || !sesion.id().equals(venta.getUsuario().getId()))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "No autorizado."));
+        }
+        if (!SeguimientoPedido.puedeCancelarse(venta)) {
+            String motivo = SeguimientoPedido.estaCancelado(venta)
+                    ? "Este pedido ya estaba cancelado."
+                    : "El pedido ya salió de la tienda y no se puede cancelar.";
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", motivo));
+        }
+        return ResponseEntity.ok(ventaService.cancelarVenta(id));
     }
 
     @DeleteMapping("/{id}")

@@ -19,16 +19,22 @@ public interface DetalleVentaRepository extends JpaRepository<DetalleVenta, Long
     boolean existsByDetalleProductoId(@Param("detalleProductoId") Long detalleProductoId);
 
     @Query("select (count(d) > 0) from DetalleVenta d " +
-            "where d.detalle_producto.producto.id = :productoId and d.venta_id.usuario.id = :usuarioId")
+            "where d.detalle_producto.producto.id = :productoId and d.venta_id.usuario.id = :usuarioId and "
+            + "(d.venta_id.estadoEnvio is null or d.venta_id.estadoEnvio <> 'CANCELADO')")
     boolean existsCompraDeProductoPorUsuario(@Param("productoId") Long productoId,
                                               @Param("usuarioId") Long usuarioId);
 
-    @Query("select coalesce(sum((d.costo - coalesce(d.detalle_producto.producto.precio_compra, 0)) * d.cantidad), 0) " +
-            "from DetalleVenta d")
-    Double calcularMargenBrutoEstimado();
+    /** Lo vendido en productos a precio de lista (IGV incluido), sin cancelados. */
+    @Query("select coalesce(sum(d.costo * d.cantidad), 0) from DetalleVenta d where (d.venta_id.estadoEnvio is null or d.venta_id.estadoEnvio <> 'CANCELADO')")
+    Double sumarVentasDeProductos();
+
+    /** Lo que costaron esos productos al comprarlos (precio de compra, sin IGV). */
+    @Query("select coalesce(sum(coalesce(d.detalle_producto.producto.precio_compra, 0) * d.cantidad), 0) " +
+            "from DetalleVenta d where (d.venta_id.estadoEnvio is null or d.venta_id.estadoEnvio <> 'CANCELADO')")
+    Double sumarCostoDeProductosVendidos();
 
     @Query("select d.detalle_producto.producto.id, d.detalle_producto.producto.nombre, " +
-            "sum(d.cantidad), sum(d.costo * d.cantidad) from DetalleVenta d " +
+            "sum(d.cantidad), sum(d.costo * d.cantidad) from DetalleVenta d where (d.venta_id.estadoEnvio is null or d.venta_id.estadoEnvio <> 'CANCELADO') " +
             "group by d.detalle_producto.producto.id, d.detalle_producto.producto.nombre " +
             "order by sum(d.cantidad) desc")
     List<Object[]> productosMasVendidos(Pageable limite);

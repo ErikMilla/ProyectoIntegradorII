@@ -22,12 +22,17 @@ public class ReporteService {
 
     public Map<String, Object> resumen() {
         double descuentos = numero(ventaRepository.sumarDescuentos());
-        double margen = numero(detalleVentaRepository.calcularMargenBrutoEstimado());
+        // Los precios de venta y los descuentos incluyen IGV, que no es de la
+        // tienda sino de SUNAT: la ganancia se calcula sobre la venta neta.
+        // El envio no cuenta como venta de productos.
+        double ventasNetas = sinIgv(numero(detalleVentaRepository.sumarVentasDeProductos()) - descuentos);
+        double costo = numero(detalleVentaRepository.sumarCostoDeProductosVendidos());
         Map<String, Object> respuesta = new LinkedHashMap<>();
-        respuesta.put("totalVentas", ventaRepository.count());
+        respuesta.put("totalVentas", ventaRepository.contarVigentes());
         respuesta.put("ingresos", numero(ventaRepository.sumarIngresos()));
         respuesta.put("descuentos", descuentos);
-        respuesta.put("gananciaEstimada", Math.max(0, margen - descuentos));
+        respuesta.put("ventasNetas", redondear(ventasNetas));
+        respuesta.put("gananciaEstimada", redondear(Math.max(0, ventasNetas - costo)));
         respuesta.put("ventasOnline", ventaRepository.contarPorCanal("Online"));
         respuesta.put("ventasPresenciales", ventaRepository.contarPorCanal("Presencial"));
         respuesta.put("productosMasVendidos", productosMasVendidos(5));
@@ -44,6 +49,17 @@ public class ReporteService {
                     producto.put("importe", fila[3]);
                     return producto;
                 }).toList();
+    }
+
+    private static final double TASA_IGV = 0.18;
+
+    /** Monto con IGV incluido -> monto sin IGV. */
+    static double sinIgv(double montoConIgv) {
+        return montoConIgv / (1 + TASA_IGV);
+    }
+
+    private static double redondear(double monto) {
+        return Math.round(monto * 100.0) / 100.0;
     }
 
     private double numero(Number valor) {

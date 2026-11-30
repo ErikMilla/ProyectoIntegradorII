@@ -7,6 +7,7 @@ import {
   COLUMNAS_VENTAS, aCsv, cierrePorMetodo, nombreArchivo, periodoDeRango, rangoDePeriodo,
 } from '../../utils/reportes';
 import { descargarTexto } from '../../utils/descarga';
+import { vigentes } from '../../utils/seguimiento';
 
 const soles = (valor) => `S/${Number(valor || 0).toFixed(2)}`;
 const fechaHora = (valor) => (valor
@@ -52,12 +53,12 @@ function HistorialVentas() {
   }, [ventas, busqueda]);
 
   const totalMostrado = useMemo(
-    () => visibles.reduce((suma, venta) => suma + Number(venta.total || 0), 0),
+    () => vigentes(visibles).reduce((suma, venta) => suma + Number(venta.total || 0), 0),
     [visibles],
   );
 
   // El cierre usa todas las ventas del periodo, no solo las de la búsqueda.
-  const cierre = useMemo(() => cierrePorMetodo(ventas), [ventas]);
+  const cierre = useMemo(() => cierrePorMetodo(vigentes(ventas)), [ventas]);
   const totalCierre = cierre.reduce((suma, fila) => suma + fila.monto, 0);
 
   const periodo = periodoDeRango(rango);

@@ -23,12 +23,15 @@ public interface VentaRepository  extends JpaRepository<Venta, Long> {
              "(:desde is null or v.fecha >= :desde) and (:hasta is null or v.fecha <= :hasta) order by v.fecha desc")
      Page<Venta> buscar(@Param("q") String q, @Param("desde") Date desde,
                         @Param("hasta") Date hasta, Pageable pageable);
-     @Query("select count(v) from Venta v where lower(v.tipo_venta) = lower(:tipoVenta)")
+     @Query("select count(v) from Venta v where lower(v.tipo_venta) = lower(:tipoVenta) and (v.estadoEnvio is null or v.estadoEnvio <> 'CANCELADO')")
      long contarPorCanal(@Param("tipoVenta") String tipoVenta);
 
-     @Query("select coalesce(sum(v.total), 0) from Venta v")
+     @Query("select count(v) from Venta v where (v.estadoEnvio is null or v.estadoEnvio <> 'CANCELADO')")
+     long contarVigentes();
+
+     @Query("select coalesce(sum(v.total), 0) from Venta v where (v.estadoEnvio is null or v.estadoEnvio <> 'CANCELADO')")
      Double sumarIngresos();
 
-     @Query("select coalesce(sum(v.descuento), 0) from Venta v")
+     @Query("select coalesce(sum(v.descuento), 0) from Venta v where (v.estadoEnvio is null or v.estadoEnvio <> 'CANCELADO')")
      Double sumarDescuentos();
 }

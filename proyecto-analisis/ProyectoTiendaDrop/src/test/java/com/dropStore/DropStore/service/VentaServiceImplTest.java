@@ -93,9 +93,10 @@ class VentaServiceImplTest {
 
         Venta venta = ventaService.registrarVenta(pedidoDe(2));
 
+        // El precio de catálogo ya incluye IGV: el total no sube.
         assertEquals(200.0, venta.getSubtotal());
-        assertEquals(36.0, venta.getIgv());
-        assertEquals(236.0, venta.getTotal());
+        assertEquals(200.0, venta.getTotal());
+        assertEquals(30.51, venta.getIgv()); // 200 - 200 / 1.18
     }
 
     @Test
@@ -110,11 +111,11 @@ class VentaServiceImplTest {
         Venta venta = ventaService.registrarVenta(pedido);
 
         assertEquals(17.0, venta.getCostoEnvio());
-        assertEquals(135.0, venta.getTotal()); // 100 + 18 de IGV + 17 de envío
+        assertEquals(117.0, venta.getTotal()); // 100 (con IGV) + 17 de envío
     }
 
     @Test
-    void aplicaElCuponDrop10SobreElSubtotalAntesDelIgv() {
+    void aplicaElCuponDrop10SobreElPrecioConIgvIncluido() {
         VentaRequestDto pedido = pedidoDe(2);
         pedido.setCodigoDescuento("DROP10");
 
@@ -125,8 +126,8 @@ class VentaServiceImplTest {
         Venta venta = ventaService.registrarVenta(pedido);
 
         assertEquals(20.0, venta.getDescuento());
-        assertEquals(32.4, venta.getIgv());
-        assertEquals(212.4, venta.getTotal());
+        assertEquals(180.0, venta.getTotal());
+        assertEquals(27.46, venta.getIgv()); // 180 - 180 / 1.18
     }
 
     @Test
@@ -149,7 +150,7 @@ class VentaServiceImplTest {
         Venta venta = ventaService.registrarVenta(pedido);
 
         assertEquals(0.0, venta.getCostoEnvio());
-        assertEquals(118.0, venta.getTotal());
+        assertEquals(100.0, venta.getTotal());
     }
 
     @Test
@@ -275,5 +276,58 @@ class VentaServiceImplTest {
         verify(detalleProductoRepository).save(variante);
         verify(detalleVentaRepository).deleteAll(List.of(detalle));
         verify(ventaRepository).delete(venta);
+    }
+
+    // ------------------------------------------------------------ cancelación
+
+    private Venta pedidoOnline(long id, String estado) {
+        Venta venta = new Venta();
+        venta.setId(id);
+        venta.setTipo_venta("Online");
+        venta.setEstadoEnvio(estado);
+        return venta;
+    }
+
+    private DetalleVenta lineaDe(detalle_producto variante, int cantidad) {
+        DetalleVenta linea = new DetalleVenta();
+        linea.setDetalle_producto(variante);
+        linea.setCantidad(cantidad);
+        return linea;
+    }
+
+    @Test
+    void cancelarUnPedidoEnPreparacionDevuelveElStockYLoMarcaCancelado() {
+        detalle_producto variante = variante(100.0, 3);
+        when(ventaRepository.findById(8L)).thenReturn(Optional.of(pedidoOnline(8L, "PREPARANDO")));
+        when(detalleVentaRepository.findByVentaId(8L)).thenReturn(List.of(lineaDe(variante, 2)));
+        when(detalleProductoRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(variante));
+        guardarDevuelveLoRecibido();
+
+        Venta cancelada = ventaService.cancelarVenta(8L);
+
+        assertEquals("CANCELADO", cancelada.getEstadoEnvio());
+        assertEquals(5, variante.getStock());
+        verify(ventaRepository, never()).delete(any(Venta.class));
+    }
+
+    @Test
+    void unPedidoEnCaminoYaNoSePuedeCancelar() {
+        when(ventaRepository.findById(8L)).thenReturn(Optional.of(pedidoOnline(8L, "EN_CAMINO")));
+
+        assertThrows(IllegalStateException.class, () -> ventaService.cancelarVenta(8L));
+        verify(detalleProductoRepository, never()).save(any());
+    }
+
+    @Test
+    void anularUnPedidoYaCanceladoNoDevuelveElStockDosVeces() {
+        detalle_producto variante = variante(100.0, 5);
+        Venta cancelada = pedidoOnline(8L, "CANCELADO");
+        when(ventaRepository.findById(8L)).thenReturn(Optional.of(cancelada));
+        when(detalleVentaRepository.findByVentaId(8L)).thenReturn(List.of(lineaDe(variante, 2)));
+
+        ventaService.eliminarVenta(8L);
+
+        assertEquals(5, variante.getStock());
+        verify(ventaRepository).delete(cancelada);
     }
 }

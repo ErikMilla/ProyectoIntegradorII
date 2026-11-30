@@ -14,4 +14,5 @@ public interface IVentaService {
       List<Venta> listarVentasPorUsuario(Long usuarioId);
       List<DetalleVenta> listarDetalles(Long ventaId);
       void eliminarVenta(Long ventaId);
+      Venta cancelarVenta(Long ventaId);
 }

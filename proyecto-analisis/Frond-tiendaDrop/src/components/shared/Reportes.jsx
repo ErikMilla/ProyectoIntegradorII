@@ -10,14 +10,17 @@ import {
 } from '../../utils/reportes';
 import { descargarTexto } from '../../utils/descarga';
 import FiltroFechas from './FiltroFechas';
+import { vigentes } from '../../utils/seguimiento';
+import { TASA_IGV } from '../../utils/precios';
 
 const soles = (valor) => `S/${Number(valor || 0).toFixed(2)}`;
 const fechaCorta = (valor) => (valor ? new Date(valor).toLocaleDateString('es-PE') : '—');
 const stockDe = (producto) => producto.variantes.reduce((suma, v) => suma + Number(v.stock || 0), 0);
+/** Margen sobre el precio sin IGV: el IGV del precio de lista no es ganancia. */
 const margenDe = (producto) => {
   const costo = Number(producto.precio_compra || 0);
-  const venta = Number(producto.prcio_venta || 0);
-  return venta > 0 ? ((venta - costo) / venta) * 100 : 0;
+  const ventaNeta = Number(producto.prcio_venta || 0) / (1 + TASA_IGV);
+  return ventaNeta > 0 ? ((ventaNeta - costo) / ventaNeta) * 100 : 0;
 };
 
 /**
@@ -81,9 +84,11 @@ function Reportes() {
 
   const conPeriodo = periodoDeRango(rango) !== 'todo';
 
+  // Los pedidos cancelados no son ingresos.
+  const validas = useMemo(() => vigentes(ventas), [ventas]);
   const ingresos = useMemo(
-    () => ventas.reduce((suma, venta) => suma + Number(venta.total || 0), 0),
-    [ventas],
+    () => validas.reduce((suma, venta) => suma + Number(venta.total || 0), 0),
+    [validas],
   );
 
   /** Valor del inventario a precio de costo: lo que la tienda tiene inmovilizado. */
@@ -93,7 +98,7 @@ function Reportes() {
   );
 
   /** Cuántos pedidos y cuánto compró cada cliente en el periodo. */
-  const comprasPorCliente = useMemo(() => ventas.reduce((acumulado, venta) => {
+  const comprasPorCliente = useMemo(() => vigentes(ventas).reduce((acumulado, venta) => {
     const id = venta.usuario?.id;
     if (!id) return acumulado;
     const actual = acumulado[id] || { pedidos: 0, total: 0 };
@@ -176,15 +181,15 @@ function Reportes() {
       {pestana === 'ventas' && (
         <>
           <div className="dashboard-metrics">
-            <article><span>Ingresos</span><strong>{soles(ingresos)}</strong><small>{ventas.length} ventas en el periodo</small></article>
+            <article><span>Ingresos</span><strong>{soles(ingresos)}</strong><small>{validas.length} ventas en el periodo{validas.length < ventas.length ? ` · ${ventas.length - validas.length} canceladas` : ''}</small></article>
             <article>
               <span>Ganancia estimada</span>
               <strong>{soles(resumen?.gananciaEstimada)}</strong>
-              <small>{conPeriodo ? 'Todo el historial' : 'Después de costo y descuentos'}</small>
+              <small>{conPeriodo ? 'Todo el historial · sin IGV' : 'Sin IGV, después de costo y descuentos'}</small>
             </article>
             <article>
               <span>Ticket promedio</span>
-              <strong>{soles(ventas.length ? ingresos / ventas.length : 0)}</strong>
+              <strong>{soles(validas.length ? ingresos / validas.length : 0)}</strong>
               <small>Por venta en el periodo</small>
             </article>
             <article>

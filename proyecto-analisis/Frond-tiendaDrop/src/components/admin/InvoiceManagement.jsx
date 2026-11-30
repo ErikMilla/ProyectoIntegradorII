@@ -6,8 +6,14 @@ import FiltroFechas from '../shared/FiltroFechas';
 import { useAvisos } from '../shared/avisos-context';
 import { COLUMNAS_VENTAS, aCsv, nombreArchivo } from '../../utils/reportes';
 import { descargarTexto } from '../../utils/descarga';
+import {
+  PASOS_ENVIO, esPresencial, estaCancelado, estadoDe, etiquetaEstado, metodoPagoLegible,
+} from '../../utils/seguimiento';
+import { igvSeSumoAparte } from '../../utils/precios';
 
 const soles = (valor) => `S/${Number(valor || 0).toFixed(2)}`;
+const fecha = (valor) => (valor ? new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium' }).format(new Date(valor)) : '—');
+const hora = (valor) => (valor ? new Intl.DateTimeFormat('es-PE', { timeStyle: 'short' }).format(new Date(valor)) : '');
 const fechaHora = (valor) => (valor
   ? new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(valor))
   : '—');
@@ -93,6 +99,22 @@ function InvoiceManagement({ onCreateSale }) {
     }
   };
 
+  /** Avanza o corrige el estado de envío; el cliente lo ve en Mis pedidos. */
+  const cambiarEstado = async (venta, estado) => {
+    const anterior = estadoDe(venta);
+    if (estado === anterior) return;
+    setVentas((lista) => lista.map((v) => (v.id === venta.id ? { ...v, estadoEnvio: estado } : v)));
+    try {
+      const { data } = await VentaService.cambiarEstadoEnvio(venta.id, estado);
+      setVentas((lista) => lista.map((v) => (v.id === venta.id ? { ...v, ...data } : v)));
+      const paso = PASOS_ENVIO.find((p) => p.estado === estado);
+      avisar(`Pedido F-${String(venta.id).padStart(5, '0')}: ${paso.titulo.toLowerCase()}.`);
+    } catch (error) {
+      setVentas((lista) => lista.map((v) => (v.id === venta.id ? { ...v, estadoEnvio: anterior } : v)));
+      setMensaje(mensajeDeError(error, 'No se pudo actualizar el estado del envío.'));
+    }
+  };
+
   const imprimir = async (id) => {
     await abrirDetalle(id);
     // Pequena espera para que el modal termine de pintarse antes de imprimir.
@@ -165,28 +187,43 @@ function InvoiceManagement({ onCreateSale }) {
           </div>
         ) : (
           <div className="table-scroll">
-            <table className="admin-table">
+            <table className="admin-table invoice-table">
               <thead>
                 <tr>
-                  <th>N.º</th><th>Cliente</th><th>Fecha</th><th>Canal</th><th>Método</th>
+                  <th>N.º</th><th>Cliente</th><th>Fecha</th><th>Envío</th><th>Método</th>
                   <th>Subtotal</th><th>Descuento</th>{mostrarIgv && <th>IGV</th>}<th>Total</th><th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {visibles.map((venta) => (
-                  <tr key={venta.id}>
-                    <td>F-{String(venta.id).padStart(5, '0')}</td>
+                  <tr key={venta.id} className={estaCancelado(venta) ? 'is-cancelled' : undefined}>
+                    <td className="nowrap"><strong>F-{String(venta.id).padStart(5, '0')}</strong><small>{venta.tipo_venta || 'Online'}</small></td>
                     <td>
                       <strong>{venta.usuario?.nombre} {venta.usuario?.apellido}</strong>
                       <small>{venta.usuario?.correo}</small>
                     </td>
-                    <td>{fechaHora(venta.fecha)}</td>
-                    <td><span className="status-pill">{venta.tipo_venta || 'Online'}</span></td>
-                    <td><span className="status-pill">{venta.metodo_pago || 'Sin definir'}</span></td>
-                    <td>{soles(venta.subtotal)}</td>
-                    <td>{venta.descuento ? `− ${soles(venta.descuento)}` : '—'}</td>
-                    {mostrarIgv && <td>{soles(venta.igv)}</td>}
-                    <td><strong>{soles(venta.total)}</strong></td>
+                    <td className="nowrap">{fecha(venta.fecha)}<small>{hora(venta.fecha)}</small></td>
+                    <td>
+                      {estaCancelado(venta) ? (
+                        <span className="badge badge--danger">Cancelado</span>
+                      ) : esPresencial(venta) ? (
+                        <span className={`badge badge--${etiquetaEstado(venta).tono}`}>En tienda</span>
+                      ) : (
+                        <select
+                          className={`shipping-select shipping-select--${etiquetaEstado(venta).tono}`}
+                          value={estadoDe(venta)}
+                          onChange={(evento) => cambiarEstado(venta, evento.target.value)}
+                          aria-label={`Estado de envío de F-${String(venta.id).padStart(5, '0')}`}
+                        >
+                          {PASOS_ENVIO.map((paso) => <option key={paso.estado} value={paso.estado}>{paso.titulo}</option>)}
+                        </select>
+                      )}
+                    </td>
+                    <td><span className="status-pill">{metodoPagoLegible(venta.metodo_pago).split(' ')[0]}</span></td>
+                    <td className="nowrap">{soles(venta.subtotal)}</td>
+                    <td className="nowrap">{venta.descuento ? `− ${soles(venta.descuento)}` : '—'}</td>
+                    {mostrarIgv && <td className="nowrap">{soles(venta.igv)}</td>}
+                    <td className="nowrap"><strong>{soles(venta.total)}</strong></td>
                     <td>
                       <div className="row-actions">
                         <button onClick={() => abrirDetalle(venta.id)}>Ver</button>
@@ -264,15 +301,27 @@ function InvoiceManagement({ onCreateSale }) {
               </tbody>
             </table>
 
+            {estaCancelado(seleccionada.venta) && (
+              <p className="admin-notice invoice-cancelled">Pedido cancelado por el cliente: no cuenta en ingresos y su stock volvió al inventario.</p>
+            )}
+
+            {/* Precios con IGV incluido: el IGV se informa, no se suma (salvo ventas antiguas). */}
             <dl className="invoice-meta">
               <div><dt>Subtotal</dt><dd>{soles(seleccionada.venta.subtotal)}</dd></div>
               <div><dt>Descuento</dt><dd>− {soles(seleccionada.venta.descuento)}</dd></div>
-              <div><dt>IGV (18%)</dt><dd>{soles(seleccionada.venta.igv)}</dd></div>
               <div><dt>Envío</dt><dd>{soles(seleccionada.venta.costoEnvio)}</dd></div>
+              {igvSeSumoAparte(seleccionada.venta) ? (
+                <div><dt>IGV (18%) sumado</dt><dd>{soles(seleccionada.venta.igv)}</dd></div>
+              ) : (
+                <>
+                  <div><dt>Valor de venta</dt><dd>{soles(Number(seleccionada.venta.total) - Number(seleccionada.venta.igv))}</dd></div>
+                  <div><dt>IGV (18%) incluido</dt><dd>{soles(seleccionada.venta.igv)}</dd></div>
+                </>
+              )}
             </dl>
 
             <div className="invoice-total">
-              <span>Total</span>
+              <span>Total{igvSeSumoAparte(seleccionada.venta) ? '' : ' (IGV incluido)'}</span>
               <strong>{soles(seleccionada.venta.total)}</strong>
             </div>
 
