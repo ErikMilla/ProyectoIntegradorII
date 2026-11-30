@@ -4,6 +4,13 @@ import { agruparPorProducto } from '../../utils/productGrouping';
 import { mensajeDeError, resolverUrlImagen } from '../../services/api';
 import CatalogoSimple from './CatalogoSimple';
 import StockService from '../../services/stock.service';
+import Icon from '../Icon';
+import { useAvisos } from './avisos-context';
+import {
+  ORDENES, filtrarProductos, marcasDe, ordenarProductos, paginar, resumenTallas, stockTotal,
+} from '../../utils/inventario';
+
+const FILTROS_VACIOS = { texto: '', marcaId: '', categoriaId: '', estado: '' };
 
 /**
  * Gestion completa del catalogo: productos con sus tallas, marcas y categorias.
@@ -30,6 +37,21 @@ const productoVacio = () => ({
   archivo: null,
 });
 
+/** Marca, rango de tallas y las tallas con stock bajo, sin repetir la marca en cada talla. */
+function ResumenTallas({ producto }) {
+  const { rango, bajas } = resumenTallas(producto);
+  return (
+    <span className="size-summary">
+      <span>{marcasDe(producto).join(' / ') || 'Sin marca'} · {rango}</span>
+      {bajas.length > 0 && (
+        <small className="size-alert">
+          Stock bajo: {bajas.map((b) => (b.stock === 0 ? `${b.talla} agotada` : `${b.talla} (${b.stock})`)).join(', ')}
+        </small>
+      )}
+    </span>
+  );
+}
+
 function GestionInventario() {
   const [pestana, setPestana] = useState('productos');
   const [productos, setProductos] = useState([]);
@@ -37,8 +59,11 @@ function GestionInventario() {
   const [marcas, setMarcas] = useState([]);
   const [formulario, setFormulario] = useState(productoVacio);
   const [editandoId, setEditandoId] = useState(null);
-  const [busqueda, setBusqueda] = useState('');
+  const [filtros, setFiltros] = useState(FILTROS_VACIOS);
+  const [orden, setOrden] = useState('nombre');
+  const [pagina, setPagina] = useState(0);
   const [mensaje, setMensaje] = useState('');
+  const { confirmar, avisar } = useAvisos();
   const [cargando, setCargando] = useState(true);
 
   const cargar = async () => {
@@ -71,11 +96,19 @@ function GestionInventario() {
     setMarcas(resMarcas.data || []);
   };
 
-  const productosVisibles = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
-    if (!termino) return productos;
-    return productos.filter((p) => `${p.nombre} ${p.modelo}`.toLowerCase().includes(termino));
-  }, [productos, busqueda]);
+  const filtrados = useMemo(
+    () => ordenarProductos(filtrarProductos(productos, filtros), orden),
+    [productos, filtros, orden],
+  );
+  const vista = paginar(filtrados, pagina);
+  const hayFiltros = Object.values(filtros).some(Boolean);
+
+  /** Cambia un filtro y vuelve a la primera página. */
+  const filtrar = (clave, valor) => {
+    setFiltros((actual) => ({ ...actual, [clave]: valor }));
+    setPagina(0);
+  };
+  const limpiarFiltros = () => { setFiltros(FILTROS_VACIOS); setPagina(0); };
 
   // ---------------------------------------------------------------- variantes
 
@@ -170,18 +203,27 @@ function GestionInventario() {
       }
       cancelarEdicion();
       await cargar();
-      setMensaje('Producto guardado correctamente.');
+      setMensaje('');
+      avisar(`${formulario.nombre.trim() || 'Producto'} ${editandoId ? 'actualizado' : 'registrado'}.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No se pudo guardar el producto. Revisa los campos.'));
     }
   };
 
   const eliminar = async (producto) => {
-    if (!window.confirm(`¿Eliminar ${producto.nombre} y todas sus tallas?`)) return;
+    const tallas = producto.variantes.length;
+    const unidades = stockTotal(producto);
+    const seguro = await confirmar({
+      titulo: `¿Eliminar ${producto.nombre}?`,
+      detalle: `Se borran sus ${tallas} ${tallas === 1 ? 'talla' : 'tallas'} y ${unidades} ${unidades === 1 ? 'unidad' : 'unidades'} en stock, y deja de verse en la tienda. No se puede deshacer.`,
+      accion: 'Eliminar producto',
+    });
+    if (!seguro) return;
     try {
       await InventoryService.deleteProduct(producto.id);
       await cargar();
-      setMensaje('Producto eliminado.');
+      setMensaje('');
+      avisar(`${producto.nombre} eliminado.`);
     } catch (error) {
       setMensaje(mensajeDeError(error, 'No se pudo eliminar el producto.'));
     }
@@ -195,16 +237,6 @@ function GestionInventario() {
         <div>
           <h1>Inventario</h1>
         </div>
-        {pestana === 'productos' && (
-          <label className="admin-search">
-            <span>⌕</span>
-            <input
-              value={busqueda}
-              onChange={(evento) => setBusqueda(evento.target.value)}
-              placeholder="Buscar producto"
-            />
-          </label>
-        )}
       </header>
 
       <nav className="section-tabs" aria-label="Secciones de inventario">
@@ -218,6 +250,48 @@ function GestionInventario() {
           Categorías <span>{categorias.length}</span>
         </button>
       </nav>
+
+      {pestana === 'productos' && (
+        <div className="module-toolbar">
+          <label className="admin-search">
+            <Icon name="search" size={18} />
+            <input
+              value={filtros.texto}
+              onChange={(evento) => filtrar('texto', evento.target.value)}
+              placeholder="Nombre, modelo o color"
+              aria-label="Buscar producto por nombre, modelo, marca o color"
+            />
+          </label>
+          <label className="invoice-date-filter">
+            Marca
+            <select value={filtros.marcaId} onChange={(e) => filtrar('marcaId', e.target.value)}>
+              <option value="">Todas</option>
+              {marcas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+            </select>
+          </label>
+          <label className="invoice-date-filter">
+            Categoría
+            <select value={filtros.categoriaId} onChange={(e) => filtrar('categoriaId', e.target.value)}>
+              <option value="">Todas</option>
+              {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            </select>
+          </label>
+          <label className="invoice-date-filter">
+            Stock
+            <select value={filtros.estado} onChange={(e) => filtrar('estado', e.target.value)}>
+              <option value="">Todo</option>
+              <option value="bajo">Con tallas en stock bajo</option>
+              <option value="agotado">Con tallas agotadas</option>
+            </select>
+          </label>
+          <label className="invoice-date-filter">
+            Ordenar por
+            <select value={orden} onChange={(e) => { setOrden(e.target.value); setPagina(0); }}>
+              {ORDENES.map((o) => <option key={o.id} value={o.id}>{o.etiqueta}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
 
       {mensaje && <div className="admin-notice" role="status">{mensaje}</div>}
 
@@ -250,25 +324,39 @@ function GestionInventario() {
           <div className="data-card">
             {cargando ? (
               <div className="empty-state">Cargando inventario…</div>
-            ) : productosVisibles.length === 0 ? (
+            ) : productos.length === 0 ? (
               <div className="empty-state">
                 <strong>No hay productos registrados</strong>
                 <span>Crea marcas y categorías, luego registra tu primer producto con una talla.</span>
               </div>
+            ) : filtrados.length === 0 ? (
+              <div className="empty-state">
+                <strong>Sin productos con estos filtros</strong>
+                <span>Prueba con otra marca, categoría o búsqueda.</span>
+                <button type="button" className="secondary-button" onClick={limpiarFiltros}>Quitar filtros</button>
+              </div>
             ) : (
+              <>
+              <div className="list-summary" role="status">
+                <span>
+                  {hayFiltros ? `${filtrados.length} de ${productos.length} productos` : `${productos.length} productos`}
+                  {' · '}mostrando {vista.desde}–{vista.hasta}
+                </span>
+                {hayFiltros && <button type="button" className="text-button" onClick={limpiarFiltros}>Quitar filtros</button>}
+              </div>
               <div className="table-scroll">
                 <table className="admin-table">
                   <thead>
                     <tr>
                       <th>Producto</th>
                       <th>Precio</th>
-                      <th>Variantes</th>
+                      <th>Tallas</th>
                       <th>Stock total</th>
                       <th>Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {productosVisibles.map((producto) => (
+                    {vista.elementos.map((producto) => (
                       <tr key={producto.id}>
                         <td>
                           <div className="product-cell">
@@ -283,11 +371,9 @@ function GestionInventario() {
                         </td>
                         <td>S/{Number(producto.prcio_venta || 0).toFixed(2)}</td>
                         <td>
-                          {producto.variantes
-                            .map((v) => `${v.talla} · ${v.marca?.nombre || 'Sin marca'}`)
-                            .join(', ')}
+                          <ResumenTallas producto={producto} />
                         </td>
-                        <td>{producto.variantes.reduce((suma, v) => suma + Number(v.stock || 0), 0)}</td>
+                        <td><strong>{stockTotal(producto)}</strong></td>
                         <td>
                           <div className="row-actions">
                             <button onClick={() => editar(producto.id)}>Editar</button>
@@ -299,6 +385,14 @@ function GestionInventario() {
                   </tbody>
                 </table>
               </div>
+              {vista.totalPaginas > 1 && (
+                <nav className="table-pagination" aria-label="Páginas del inventario">
+                  <button type="button" disabled={vista.pagina === 0} onClick={() => setPagina(vista.pagina - 1)}>Anterior</button>
+                  <span>Página {vista.pagina + 1} de {vista.totalPaginas}</span>
+                  <button type="button" disabled={vista.pagina + 1 >= vista.totalPaginas} onClick={() => setPagina(vista.pagina + 1)}>Siguiente</button>
+                </nav>
+              )}
+              </>
             )}
           </div>
 

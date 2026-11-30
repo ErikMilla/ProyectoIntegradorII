@@ -3,6 +3,7 @@ import BarraLateral from '../../components/shared/BarraLateral';
 import PuntoDeVenta from '../../components/shared/PuntoDeVenta';
 import HistorialVentas from '../../components/shared/HistorialVentas';
 import ClientManagement from '../../components/admin/ClientManagement';
+import { AvisosProvider } from '../../components/shared/Avisos';
 import '../../css/Intranet.css';
 
 const MENU = [
@@ -30,17 +31,19 @@ function IntranetVendedor() {
   };
 
   return (
-    <div className="backoffice-layout">
-      <BarraLateral
-        titulo="Ventas"
-        opciones={MENU}
-        seccionActiva={seccion}
-        setSeccionActiva={setSeccion}
-      />
-      <main className="backoffice-content">
-        {secciones[seccion] || secciones.pos}
-      </main>
-    </div>
+    <AvisosProvider>
+      <div className="backoffice-layout">
+        <BarraLateral
+          titulo="Ventas"
+          opciones={MENU}
+          seccionActiva={seccion}
+          setSeccionActiva={setSeccion}
+        />
+        <main className="backoffice-content">
+          {secciones[seccion] || secciones.pos}
+        </main>
+      </div>
+    </AvisosProvider>
   );
 }
 

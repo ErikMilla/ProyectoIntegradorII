@@ -1,14 +1,11 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useState } from 'react';
 import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import '../css/Navbar.css';
 import { useAuth } from '../context/auth';
 import { CartContext } from '../context/cart';
-import ContentService from '../services/content.service';
 import { inicioSegunRol } from '../utils/navegacion';
 import Brand from './Brand';
 import Icon from './Icon';
-
-const MENSAJE_POR_DEFECTO = 'Envíos gratis a todo el Perú';
 
 const ENLACES = [
   { to: '/catalogo/Hombre', label: 'Hombre' },
@@ -24,13 +21,6 @@ function Navbar() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [busqueda, setBusqueda] = useState(searchParams.get('q') || '');
-  const [mensajePromocional, setMensajePromocional] = useState(MENSAJE_POR_DEFECTO);
-
-  useEffect(() => {
-    ContentService.obtener()
-      .then(({ data }) => setMensajePromocional(data.mensajePromocional || MENSAJE_POR_DEFECTO))
-      .catch(() => {});
-  }, []);
 
   const buscar = (event) => {
     event.preventDefault();
@@ -44,7 +34,6 @@ function Navbar() {
   return (
     <>
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
-      <p className="promo-bar">{mensajePromocional}</p>
 
       <header className="site-header">
         <div className="container site-header-inner">

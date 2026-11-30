@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAvisos } from '../shared/avisos-context';
 
 /**
  * Preferencias de la tienda. Se guardan en el navegador (localStorage), asi que
@@ -7,13 +8,13 @@ import { useState } from 'react';
 function Configuracion() {
   const [nombreTienda, setNombreTienda] = useState(() => localStorage.getItem('dropStoreName') || 'DROP Store');
   const [contacto, setContacto] = useState(() => localStorage.getItem('dropStoreContact') || 'contacto@dropstore.local');
-  const [mensaje, setMensaje] = useState('');
+  const { avisar } = useAvisos();
 
   const guardar = (evento) => {
     evento.preventDefault();
     localStorage.setItem('dropStoreName', nombreTienda);
     localStorage.setItem('dropStoreContact', contacto);
-    setMensaje('Configuración guardada en este equipo.');
+    avisar('Configuración guardada en este equipo.');
   };
 
   return (
@@ -36,8 +37,6 @@ function Configuracion() {
         </label>
 
         <button className="primary-button" type="submit">Guardar cambios</button>
-
-        {mensaje && <small className="form-feedback">{mensaje}</small>}
       </form>
     </section>
   );
