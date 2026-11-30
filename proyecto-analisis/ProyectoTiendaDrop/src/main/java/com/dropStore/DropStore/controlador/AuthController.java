@@ -13,6 +13,7 @@ import com.dropStore.DropStore.service.PendingRegistration;
 import com.dropStore.DropStore.service.RegistrationChallenge;
 import com.dropStore.DropStore.service.RegistrationVerification;
 import com.dropStore.DropStore.service.RegistrationVerificationService;
+import com.dropStore.DropStore.service.ValidacionDocumentos;
 import com.dropStore.DropStore.security.SessionUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -194,6 +195,15 @@ public class AuthController {
         if (usuario.getNombre() == null || usuario.getNombre().isBlank()
                 || usuario.getApellido() == null || usuario.getApellido().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Nombre y apellido son obligatorios."));
+        }
+        usuario.setDni(ValidacionDocumentos.normalizar(usuario.getDni()));
+        if (!ValidacionDocumentos.esDni(usuario.getDni())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "El DNI debe tener 8 dígitos numéricos."));
+        }
+        usuario.setTelefono(ValidacionDocumentos.normalizar(usuario.getTelefono()));
+        if (!ValidacionDocumentos.esCelular(usuario.getTelefono())) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "El celular debe tener 9 dígitos y empezar con 9."));
         }
         if (usuario.getContraseña() == null || usuario.getContraseña().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "La contraseña es obligatoria."));

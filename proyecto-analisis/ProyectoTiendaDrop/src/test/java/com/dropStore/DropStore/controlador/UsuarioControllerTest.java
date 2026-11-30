@@ -74,6 +74,56 @@ class UsuarioControllerTest {
     }
 
     @Test
+    void elPanelAceptaRucDe11DigitosYDniOTelefonoVacios() throws Exception {
+        when(usuarioRepository.findByCorreo(any())).thenReturn(Optional.empty());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        mvc.perform(post("/api/usuarios")
+                        .with(authentication(admin)).with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                                {"nombre":"Empresa SAC","dni":"20123456789","correo":"empresa@dropstore.local",
+                                "telefono":"","rol":"CLIENTE"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dni").value("20123456789"));
+
+        mvc.perform(post("/api/usuarios")
+                        .with(authentication(admin)).with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                                {"nombre":"Sin Documento","dni":"  ","correo":"sindoc@dropstore.local","rol":"CLIENTE"}
+                                """))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void elPanelRechazaDniORucConLongitudOLetrasInvalidas() throws Exception {
+        for (String dni : List.of("7011223", "701122334", "7011223a")) {
+            mvc.perform(post("/api/usuarios")
+                            .with(authentication(admin)).with(csrf())
+                            .contentType("application/json")
+                            .content("""
+                                    {"nombre":"Cliente","dni":"%s","correo":"c@dropstore.local","rol":"CLIENTE"}
+                                    """.formatted(dni)))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    void elPanelRechazaUnCelularInvalido() throws Exception {
+        mvc.perform(post("/api/usuarios")
+                        .with(authentication(admin)).with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                                {"nombre":"Cliente","telefono":"99911122","correo":"c@dropstore.local","rol":"CLIENTE"}
+                                """))
+                .andExpect(status().isBadRequest());
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
     void noPermiteCambiarElCorreoPorUnoQueYaPerteneceAOtroUsuario() throws Exception {
         Usuario actual = usuario(8L, "actual@dropstore.local", "VENDEDOR");
         Usuario otro = usuario(9L, "ocupado@dropstore.local", "CLIENTE");

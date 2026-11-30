@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthService from '../services/auth.service';
 import { mensajeDeError } from '../services/api';
+import {
+  MENSAJE_CELULAR, MENSAJE_DNI, PATRON_CELULAR, PATRON_DNI, esCelular, esDni, soloDigitos,
+} from '../utils/documentos';
 import AuthLayout, { CampoClave, FormularioCodigo } from '../components/AuthLayout';
 
 function Registro() {
@@ -12,7 +15,13 @@ function Registro() {
   const [procesando, setProcesando] = useState(false);
   const navigate = useNavigate();
 
-  const handleChange = (event) => setFormData({ ...formData, [event.target.name]: event.target.value });
+  // DNI y celular: solo se aceptan dígitos, hasta 8 y 9 respectivamente.
+  const LIMITE_DIGITOS = { dni: 8, telefono: 9 };
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    const limite = LIMITE_DIGITOS[name];
+    setFormData({ ...formData, [name]: limite ? soloDigitos(value, limite) : value });
+  };
 
   const clavesDistintas = formData.confirmarContraseña.length > 0 && formData.contraseña !== formData.confirmarContraseña;
 
@@ -20,6 +29,14 @@ function Registro() {
     event.preventDefault();
     setMensaje(null);
 
+    if (!esDni(formData.dni)) {
+      setMensaje({ tipo: 'error', texto: MENSAJE_DNI });
+      return;
+    }
+    if (!esCelular(formData.telefono)) {
+      setMensaje({ tipo: 'error', texto: MENSAJE_CELULAR });
+      return;
+    }
     if (formData.contraseña.length < 12) {
       setMensaje({ tipo: 'error', texto: 'La contraseña debe tener al menos 12 caracteres.' });
       return;
@@ -110,8 +127,8 @@ function Registro() {
             <div className="field"><label htmlFor="register-name">Nombre</label><input id="register-name" className="input" name="nombre" value={formData.nombre} onChange={handleChange} autoComplete="given-name" required /></div>
             <div className="field"><label htmlFor="register-lastname">Apellido</label><input id="register-lastname" className="input" name="apellido" value={formData.apellido} onChange={handleChange} autoComplete="family-name" required /></div>
             <div className="field auth-grid-wide"><label htmlFor="register-email">Correo electrónico</label><input id="register-email" className="input" name="correo" type="email" value={formData.correo} onChange={handleChange} autoComplete="email" required /></div>
-            <div className="field"><label htmlFor="register-dni">DNI</label><input id="register-dni" className="input" name="dni" value={formData.dni} onChange={handleChange} inputMode="numeric" required /></div>
-            <div className="field"><label htmlFor="register-phone">Celular</label><input id="register-phone" className="input" name="telefono" value={formData.telefono} onChange={handleChange} inputMode="tel" autoComplete="tel" required /></div>
+            <div className="field"><label htmlFor="register-dni">DNI</label><input id="register-dni" className="input" name="dni" value={formData.dni} onChange={handleChange} inputMode="numeric" maxLength="8" pattern={PATRON_DNI} title={MENSAJE_DNI} placeholder="8 dígitos" required /></div>
+            <div className="field"><label htmlFor="register-phone">Celular</label><input id="register-phone" className="input" name="telefono" value={formData.telefono} onChange={handleChange} inputMode="tel" autoComplete="tel" maxLength="9" pattern={PATRON_CELULAR} title={MENSAJE_CELULAR} placeholder="9XXXXXXXX" required /></div>
             <div className="field auth-grid-wide"><label htmlFor="register-address">Dirección</label><input id="register-address" className="input" name="direccion" value={formData.direccion} onChange={handleChange} autoComplete="street-address" placeholder="Calle, número y distrito" required /></div>
             <CampoClave id="register-password" label="Contraseña" name="contraseña" minLength="12" value={formData.contraseña} onChange={handleChange} autoComplete="new-password" ayuda="Mínimo 12 caracteres." required />
             <CampoClave

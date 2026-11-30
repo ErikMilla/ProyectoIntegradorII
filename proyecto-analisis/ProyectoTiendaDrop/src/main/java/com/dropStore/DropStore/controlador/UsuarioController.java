@@ -4,6 +4,7 @@ import com.dropStore.DropStore.Modelo.Usuario;
 import com.dropStore.DropStore.Repositorio.UsuarioRepository;
 import com.dropStore.DropStore.security.SessionUser;
 import com.dropStore.DropStore.service.PasswordService;
+import com.dropStore.DropStore.service.ValidacionDocumentos;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -153,6 +154,16 @@ public class UsuarioController {
         String rol = datos.getRol() == null ? "" : datos.getRol().trim().toUpperCase(Locale.ROOT);
         if (!ROLES_VALIDOS.contains(rol)) {
             return "El rol no es valido.";
+        }
+        // En el panel el DNI y el telefono son opcionales, pero si se escriben
+        // deben tener un formato valido. El campo acepta DNI (8) o RUC (11).
+        datos.setDni(ValidacionDocumentos.normalizar(datos.getDni()));
+        if (datos.getDni() != null && !ValidacionDocumentos.esDniORuc(datos.getDni())) {
+            return "El DNI debe tener 8 dígitos o el RUC 11 dígitos, solo números.";
+        }
+        datos.setTelefono(ValidacionDocumentos.normalizar(datos.getTelefono()));
+        if (datos.getTelefono() != null && !ValidacionDocumentos.esCelular(datos.getTelefono())) {
+            return "El celular debe tener 9 dígitos y empezar con 9.";
         }
         datos.setNombre(datos.getNombre().trim());
         datos.setRol(rol);

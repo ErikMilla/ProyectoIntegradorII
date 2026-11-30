@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -85,7 +86,11 @@ class AuthControllerSessionTest {
                 .andExpect(status().isForbidden());
     }
 
+    // .with(csrf()) de los demas tests reemplaza para siempre el repositorio CSRF
+    // del contexto compartido y ya no se emite la cookie XSRF-TOKEN. Este test
+    // necesita el repositorio real, asi que arranca con un contexto limpio.
     @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
     void elLoginAceptaElTokenCsrfDeLaCookieComoLoEnviaAxios() throws Exception {
         MvcResult tokenResponse = mvc.perform(get("/api/auth/csrf"))
                 .andExpect(status().isOk())
@@ -165,6 +170,38 @@ class AuthControllerSessionTest {
                 .andExpect(jsonPath("$.challengeId").value("registro-123"));
 
         verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    void elRegistroRechazaUnDniQueNoTiene8Digitos() throws Exception {
+        mvc.perform(post("/api/auth/registro")
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                                {"nombre":"Nuevo","apellido":"Cliente","dni":"72229489sad",
+                                "correo":"nuevo@correo.com","telefono":"999888777","direccion":"Lima",
+                                "contraseña":"ClaveNueva123","confircontraseña":"ClaveNueva123"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("El DNI debe tener 8 dígitos numéricos."));
+
+        verify(registrationVerificationService, never()).iniciar(any(), any(), any());
+    }
+
+    @Test
+    void elRegistroRechazaUnCelularQueNoEmpiezaCon9() throws Exception {
+        mvc.perform(post("/api/auth/registro")
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                                {"nombre":"Nuevo","apellido":"Cliente","dni":"76543210",
+                                "correo":"nuevo@correo.com","telefono":"812345678","direccion":"Lima",
+                                "contraseña":"ClaveNueva123","confircontraseña":"ClaveNueva123"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("El celular debe tener 9 dígitos y empezar con 9."));
+
+        verify(registrationVerificationService, never()).iniciar(any(), any(), any());
     }
 
     @Test
