@@ -77,7 +77,6 @@ function ContenidoTienda() {
             <label>Enfoque de la imagen<select name="posicionImagen" value={contenido.posicionImagen} onChange={cambiar}><option value="izquierda">Izquierda</option><option value="centro">Centro</option><option value="derecha">Derecha</option></select></label>
             <label>Altura en escritorio<input name="alturaEscritorio" type="number" min="320" max="520" value={contenido.alturaEscritorio} onChange={cambiar} /></label>
             <label>Altura en móvil<input name="alturaMovil" type="number" min="280" max="440" value={contenido.alturaMovil} onChange={cambiar} /></label>
-            <label className="full-field">Mensaje de la franja superior<input name="mensajePromocional" maxLength="180" required value={contenido.mensajePromocional} onChange={cambiar} /></label>
             <label className="full-field content-file-field">Nueva imagen del banner<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(evento) => setImagen(evento.target.files?.[0] || null)} /><small>Máximo 5 MB. Si no eliges una imagen, se conserva la actual.</small></label>
           </div>
           <button className="primary-button full-button" type="submit" disabled={guardando}>{guardando ? 'Publicando…' : 'Publicar cambios'}</button>
@@ -86,10 +85,11 @@ function ContenidoTienda() {
 
         <section className="content-preview-card" aria-label="Vista previa del banner">
           <header><span>Vista previa</span><small>Se actualiza antes de publicar</small></header>
-          <div className={`content-preview content-preview--${contenido.posicionImagen}`} style={vistaPrevia ? { backgroundImage: `url(${vistaPrevia})` } : undefined}>
-            <div><small>{contenido.etiqueta}</small><strong>{contenido.titulo}</strong><span>{contenido.textoBoton}</span></div>
+          <div className="content-preview">
+            {vistaPrevia
+              ? <img src={vistaPrevia} alt={`Vista previa del banner: ${contenido.titulo}`} />
+              : <span className="content-preview-empty">Sin imagen de banner</span>}
           </div>
-          <p>{contenido.mensajePromocional}</p>
         </section>
       </div>
     </section>

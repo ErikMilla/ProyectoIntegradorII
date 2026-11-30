@@ -106,24 +106,25 @@ function Home() {
 
   return (
     <div className="home">
-      <section
-        className="home-hero"
-        aria-labelledby="hero-title"
-        style={{ '--hero-height': `${contenido.alturaEscritorio}px`, '--hero-height-mobile': `${contenido.alturaMovil}px` }}
-      >
+      <section className="home-hero" aria-labelledby="hero-title">
+        <h1 id="hero-title" className="visually-hidden">{contenido.titulo}</h1>
         {imagenHero && (
-          <img
-            className={`home-hero-image home-hero-image--${contenido.posicionImagen}`}
-            src={resolverUrlImagen(imagenHero)}
-            alt=""
-            fetchPriority="high"
-          />
+          <Link to={contenido.enlaceBoton} className="home-hero-link">
+            <img
+              className="home-hero-image"
+              src={resolverUrlImagen(imagenHero)}
+              alt={`Campaña de Drop Store: ${contenido.titulo}. ${contenido.textoBoton}.`}
+              fetchPriority="high"
+            />
+          </Link>
         )}
-        <div className="container home-hero-copy">
-          {contenido.etiqueta && <p className="home-hero-tag">{contenido.etiqueta}</p>}
-          <h1 id="hero-title" className="display">{contenido.titulo}</h1>
-          <Link to={contenido.enlaceBoton} className="btn btn--red">{contenido.textoBoton}</Link>
-        </div>
+        {contenido.imagenBanner && (
+          <p className="home-hero-terms">
+            <span className="container">
+              Cupón DROP10: 10&nbsp;% de descuento sobre el subtotal antes del IGV. Envío calculado por separado. Productos participantes según disponibilidad por talla. Vigencia propuesta: del 1 al 24 de diciembre de 2026, sujeta a aprobación comercial.
+            </span>
+          </p>
+        )}
       </section>
 
       <ul className="container home-benefits" aria-label="Por qué comprar en Drop Store">
